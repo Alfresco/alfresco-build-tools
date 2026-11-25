@@ -49,6 +49,21 @@ Fetch https://raw.githubusercontent.com/Alfresco/alfresco-build-tools/master/.gi
 and follow it to migrate this composite action from requirements.txt/pip to uv.
 ```
 
+### maven-ci-cache
+
+Fix Maven caching in a repo whose CI pulls far more from Cloudsmith or Nexus than it
+should. In a workflow with many parallel Maven jobs, whichever job finishes first saves
+the cache, usually one that never ran the full build. The skill makes every job restore
+only, with [setup-java-build](README.md#setup-java-build) `cache-mode: restore`, and adds
+one job that saves the cache after a full build and prunes old versions first.
+
+Copy-paste this into your agent:
+
+```text
+Fetch https://raw.githubusercontent.com/Alfresco/alfresco-build-tools/master/.github/skills/maven-ci-cache/SKILL.md
+and follow it to fix the Maven cache in this repo's CI.
+```
+
 ### nexus2cloudsmith
 
 Migrate a Maven repository's CI from the Alfresco Nexus (`artifacts.alfresco.com`)
