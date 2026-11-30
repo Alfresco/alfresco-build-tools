@@ -42,18 +42,25 @@ jobs:
             file: "3.12"
             input: "3.13"
             expected: "3.13"
+          - name: custom file
+            file: "3.12"
+            file-path: custom-python-version
+            input: ""
+            expected: "3.12"
     name: pre-commit python version (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Create .python-version
+      - name: Create Python version file
         if: matrix.file != ''
         env:
           PY_FILE: ${{ matrix.file }}
-        run: echo "$PY_FILE" > .python-version
+          PY_FILE_PATH: ${{ matrix.file-path || '.python-version' }}
+        run: echo "$PY_FILE" > "$PY_FILE_PATH"
       - uses: ./.github/actions/pre-commit
         with:
           skip_checkout: "true"
           python-version: ${{ matrix.input }}
+          python-version-file: ${{ matrix.file-path }}
           pre-commit-args: check-yaml
       - name: Assert Python version
         env:

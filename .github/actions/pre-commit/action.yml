@@ -18,9 +18,15 @@ inputs:
     default: "**"
   python-version:
     description: >-
-      Python version used to run pre-commit. When empty, the version is read
-      from the `.python-version` file in the repository root if present,
-      otherwise "3.11" is used.
+      Python version used to run pre-commit. Takes precedence over
+      `python-version-file`. When both are empty, "3.11" is used.
+    required: false
+    default: ""
+  python-version-file:
+    description: >-
+      File containing the Python version to use, as in `actions/setup-python`
+      (e.g. `.python-version`, `.tool-versions`, `pyproject.toml`). When empty,
+      `.python-version` is used if it exists in the repository root.
     required: false
     default: ""
   skip_checkout:
@@ -67,11 +73,14 @@ runs:
       shell: bash
       env:
         INPUT_VERSION: ${{ inputs.python-version }}
+        INPUT_FILE: ${{ inputs.python-version-file }}
       run: |
-        # setup-python fails when python-version-file points to a missing file,
-        # so only pass the file when it exists.
+        # Only the implicit .python-version is optional: an explicit file that
+        # is missing is passed through so setup-python fails on it.
         if [ -n "$INPUT_VERSION" ]; then
           echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+        elif [ -n "$INPUT_FILE" ]; then
+          echo "file=$INPUT_FILE" >> "$GITHUB_OUTPUT"
         elif [ -f .python-version ]; then
           echo "file=.python-version" >> "$GITHUB_OUTPUT"
         else
