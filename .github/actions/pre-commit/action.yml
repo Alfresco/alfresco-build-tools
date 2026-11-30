@@ -17,9 +17,12 @@ inputs:
     required: false
     default: "**"
   python-version:
-    description: Python version used to run pre-commit
+    description: >-
+      Python version used to run pre-commit. When empty, the version is read
+      from the `.python-version` file in the repository root if present,
+      otherwise "3.11" is used.
     required: false
-    default: "3.11"
+    default: ""
   skip_checkout:
     description: If the internal checkout action should be skipped or not
     required: false
@@ -59,10 +62,27 @@ runs:
       with:
         ref: ${{ steps.checkout-ref.outputs.ref }}
 
-    - name: Set up Python ${{ inputs.python-version }}
+    - name: Resolve Python version
+      id: python-version
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.python-version }}
+      run: |
+        # setup-python fails when python-version-file points to a missing file,
+        # so only pass the file when it exists.
+        if [ -n "$INPUT_VERSION" ]; then
+          echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+        elif [ -f .python-version ]; then
+          echo "file=.python-version" >> "$GITHUB_OUTPUT"
+        else
+          echo "version=3.11" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: ${{ inputs.python-version }}
+        python-version: ${{ steps.python-version.outputs.version }}
+        python-version-file: ${{ steps.python-version.outputs.file }}
 
     - name: Install uv
       uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
