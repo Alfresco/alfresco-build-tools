@@ -2424,30 +2424,10 @@ Additional inputs:
 | `pre-commit-args`      | Extra arguments passed to `pre-commit run`                                          |           |
 | `auto-commit`          | Commit automated fixups back to the branch (requires `permissions.contents: write`) | `"false"` |
 | `auto-commit-files`    | Files to include in the auto-commit (new-line separated globs)                      | `"**"`    |
-| `python-version`       | Python version used to run pre-commit (see [below](#python-version-selection))      | `""`      |
-| `python-version-file`  | File with the Python version, as in `actions/setup-python`                          | `""`      |
+| `python-version`       | Python version used to run pre-commit (overrides the file, default `3.11`)          | `""`      |
+| `python-version-file`  | File with the Python version, as in `actions/setup-python` (or `.python-version`)   | `""`      |
 | `skip_checkout`        | Skip the internal `actions/checkout` step                                           | `"false"` |
 | `require-frozen-revs`  | Fail before running any hook if a hook repo `rev` is not a commit SHA               | `"false"` |
-
-#### Python version selection
-
-The inputs mirror [actions/setup-python](https://github.com/actions/setup-python).
-The Python version is resolved in this order:
-
-1. the `python-version` input, when set
-2. the file named by `python-version-file`, when set (the job fails if it is
-   missing)
-3. the `.python-version` file in the root of the caller repository, when present
-4. `3.11`
-
-```yml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@v19.17.0
-        with:
-          python-version-file: .tool-versions # optional, default: .python-version
-```
-
-The version must satisfy `>=3.11`, which is what the action's own environment
-requires.
 
 #### Requiring frozen hook revisions
 
