@@ -19,14 +19,15 @@ inputs:
   python-version:
     description: >-
       Python version used to run pre-commit. Takes precedence over
-      `python-version-file`. When both are empty, "3.11" is used.
+      `python-version-file`.
     required: false
     default: ""
   python-version-file:
     description: >-
       File containing the Python version to use, as in `actions/setup-python`
-      (e.g. `.python-version`, `.tool-versions`, `pyproject.toml`). When empty,
-      `.python-version` is used if it exists in the repository root.
+      (e.g. `.python-version`, `.tool-versions`, `pyproject.toml`). When both
+      inputs are empty, `actions/setup-python` reads `.python-version` if it
+      exists, otherwise it uses the runner's default Python.
     required: false
     default: ""
   skip_checkout:
@@ -68,30 +69,11 @@ runs:
       with:
         ref: ${{ steps.checkout-ref.outputs.ref }}
 
-    - name: Resolve Python version
-      id: python-version
-      shell: bash
-      env:
-        INPUT_VERSION: ${{ inputs.python-version }}
-        INPUT_FILE: ${{ inputs.python-version-file }}
-      run: |
-        # Only the implicit .python-version is optional: an explicit file that
-        # is missing is passed through so setup-python fails on it.
-        if [ -n "$INPUT_VERSION" ]; then
-          echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
-        elif [ -n "$INPUT_FILE" ]; then
-          echo "file=$INPUT_FILE" >> "$GITHUB_OUTPUT"
-        elif [ -f .python-version ]; then
-          echo "file=.python-version" >> "$GITHUB_OUTPUT"
-        else
-          echo "version=3.11" >> "$GITHUB_OUTPUT"
-        fi
-
     - name: Set up Python
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        python-version: ${{ steps.python-version.outputs.version }}
-        python-version-file: ${{ steps.python-version.outputs.file }}
+        python-version: ${{ inputs.python-version }}
+        python-version-file: ${{ inputs.python-version-file }}
 
     - name: Install uv
       uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0

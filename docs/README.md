@@ -2424,8 +2424,8 @@ Additional inputs:
 | `pre-commit-args`      | Extra arguments passed to `pre-commit run`                                          |           |
 | `auto-commit`          | Commit automated fixups back to the branch (requires `permissions.contents: write`) | `"false"` |
 | `auto-commit-files`    | Files to include in the auto-commit (new-line separated globs)                      | `"**"`    |
-| `python-version`       | Python version used to run pre-commit (overrides the file, default `3.11`)          | `""`      |
-| `python-version-file`  | File with the Python version, as in `actions/setup-python` (or `.python-version`)   | `""`      |
+| `python-version`       | Python version used to run pre-commit (overrides the file)                          | `""`      |
+| `python-version-file`  | File with the Python version, default `.python-version` if present                  | `""`      |
 | `skip_checkout`        | Skip the internal `actions/checkout` step                                           | `"false"` |
 | `require-frozen-revs`  | Fail before running any hook if a hook repo `rev` is not a commit SHA               | `"false"` |
 
