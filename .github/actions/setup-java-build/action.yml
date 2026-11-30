@@ -25,7 +25,7 @@ inputs:
   cache-mode:
     description: >
       "restore-save" restores the Maven repository and saves it at the end of the job, "restore" only restores it,
-      "none" skips the cache. Jobs using "restore" never save, so one job in the workflow (the full build) must use
+      "none" skips the cache. At least one job in the workflow must use
       "restore-save"
     default: "restore-save"
     required: false
