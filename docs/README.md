@@ -2984,7 +2984,28 @@ Optionally, the custom `cache-key-prefix` can be provided. It will override the 
           java-distribution: "temurin" # optional
           maven-settings: ".ci.settings.xml" # optional
           cache-key-prefix: "alternate-maven" # optional
+          # optional, default: restore-save; also restore or none
+          cache-mode: "restore-save"
 ```
+
+The action exposes two outputs: `cache-hit` is `true` when an entry with the
+exact key was restored, and `cache-primary-key` is the key for the current
+`pom.xml` files.
+
+`cache-mode` controls the Maven repository cache:
+
+- `restore-save` (default) restores the cache and saves it at the end of the
+  job.
+- `restore` only restores it and never saves.
+- `none` skips the cache.
+
+GitHub cache entries are immutable: the first job to save a key wins. With
+several Maven jobs, use `restore-save` in one of them and `restore` in the
+others, so that job decides what the cache holds.
+
+In `restore` mode the action warns when no cache entry matches the key prefix
+at all. That is expected on the first run, before the saving job has finished.
+If it shows up on every run, no job in the workflow saves the cache.
 
 ### setup-jx-release-version
 
