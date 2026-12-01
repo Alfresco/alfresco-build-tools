@@ -2115,6 +2115,7 @@ Builds a maven project using the provided command.
           maven-username: ${{ secrets.MAVEN_USERNAME }}
           maven-password: ${{ secrets.MAVEN_PASSWORD }}
           maven-version: '3.10.0'
+          maven-settings-path: 'settings.xml' # optional, default: settings.xml
           quay-username: ${{ secrets.QUAY_USERNAME }}
           quay-password: ${{ secrets.QUAY_PASSWORD }}
           ghcr-username: ${{ secrets.GHCR_USERNAME }}
@@ -2133,6 +2134,9 @@ When `docker-username` and `docker-password` are provided, the action logs in to
 If the inputs `jacoco-report-name`, `target-folder-upload-name` and `m2-current-build-upload-name` are provided,
 it also generates aggregated coverage reports and makes them available as build artifact for a next job processing it. It's typically followed by a job containing a step
 with the action `sonar-scan-on-built-project`.
+
+The JaCoCo steps use the same Maven options as the build, including
+`maven-settings-path`.
 
 ### maven-build-and-tag
 
