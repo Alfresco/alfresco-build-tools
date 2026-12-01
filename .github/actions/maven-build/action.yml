@@ -20,6 +20,10 @@ inputs:
     description: Maven version to set up.
     required: false
     default: ''
+  maven-settings-path:
+    description: Path to the Maven settings.xml file to use.
+    required: false
+    default: 'settings.xml'
   maven-resolver-transport-options:
       description: Maven resolver transport options
       required: false
@@ -98,6 +102,7 @@ runs:
         java-version: ${{ inputs.java-version }}
         java-distribution: ${{ inputs.java-distribution }}
         maven-version: ${{ inputs.maven-version }}
+        maven-settings-path: ${{ inputs.maven-settings-path }}
         skip-tests-label: ${{ inputs.skip-tests-label }}
         verbose: ${{ inputs.verbose }}
         preview-label: ${{ inputs.preview-label }}
@@ -189,18 +194,20 @@ runs:
       if: inputs.jacoco-report-name != ''
       shell: bash
       env:
+        MAVEN_CLI_OPTS: ${{ steps.maven-configure.outputs.maven-options }}
         MAVEN_RESOLVER_TRANSPORT_OPTS: ${{ inputs.maven-resolver-transport-options }}
       run: |
-        mvn -N jacoco:merge -Djacoco.destFile=${{ steps.get-jacoco-report-path.outputs.path }} ${MAVEN_RESOLVER_TRANSPORT_OPTS}
+        mvn -N jacoco:merge -Djacoco.destFile=${{ steps.get-jacoco-report-path.outputs.path }} ${MAVEN_CLI_OPTS} ${MAVEN_RESOLVER_TRANSPORT_OPTS}
 
     - name: Update Jacoco Reports
       if: inputs.jacoco-report-name != ''
       shell: bash
       env:
+        MAVEN_CLI_OPTS: ${{ steps.maven-configure.outputs.maven-options }}
         MAVEN_RESOLVER_TRANSPORT_OPTS: ${{ inputs.maven-resolver-transport-options }}
       run: |
         mvn jacoco:report -Djacoco.dataFile=${{ steps.get-jacoco-report-path.outputs.path }} \
-          -Djacoco-report-dir-suffix=${{ inputs.jacoco-report-name }} ${{ inputs.jacoco-report-options }} ${MAVEN_RESOLVER_TRANSPORT_OPTS}
+          -Djacoco-report-dir-suffix=${{ inputs.jacoco-report-name }} ${{ inputs.jacoco-report-options }} ${MAVEN_CLI_OPTS} ${MAVEN_RESOLVER_TRANSPORT_OPTS}
 
     - name: Upload target folders
       if: inputs.target-folder-upload-name != ''
