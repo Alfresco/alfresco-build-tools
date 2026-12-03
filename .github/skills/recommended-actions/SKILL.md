@@ -55,6 +55,10 @@ action can be added to the docs.
   `secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY`. Check with the user that the
   repository has both and that the App is installed on every repository the step
   writes to.
+- Scope the App token. With neither `owner` nor `repositories` set, it covers
+  only the current repository. For another repository, list it in
+  `repositories`: `owner` without `repositories` gives the token every
+  repository the App is installed on.
 - Otherwise keep `GITHUB_TOKEN`, with the narrowest `permissions:` the step
   needs.
 

@@ -309,7 +309,8 @@ verified and passes rulesets that require signed commits.
 
 The action only picks up changes made during the run (uncommitted files or
 unpushed commits). For a branch that something else already pushed, such as a
-Flux image update branch, a short `gh pr create` step is enough.
+Flux image update branch, a short `gh pr create` step is enough. Give it the
+same App token in `GH_TOKEN` when the pull request has required checks.
 
 ### Docker build and push
 
