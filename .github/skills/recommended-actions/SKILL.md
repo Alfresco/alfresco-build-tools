@@ -50,11 +50,11 @@ action can be added to the docs.
   updated with it never starts its required checks, and a push made with it
   runs no CI.
 - Use a GitHub App token when the step must trigger further workflows or write
-  to another repository. Mint it with `actions/create-github-app-token`. Reuse
-  the App client ID variable and private key secret that the repository's
-  workflows already pass to that action. If none do, ask the user which App to
-  use. Check with the user that the App is installed on every repository the
-  step writes to.
+  to another repository. Mint it with `actions/create-github-app-token` from the
+  engineering App: `vars.GH_APP_ENGINEERING_CONTRIB_CLIENT_ID` and
+  `secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY`. Check with the user that the
+  repository has both and that the App is installed on every repository the step
+  writes to.
 - Scope the App token. With neither `owner` nor `repositories` set, it covers
   only the current repository. For another repository, list it in
   `repositories`: `owner` without `repositories` gives the token every
