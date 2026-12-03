@@ -179,7 +179,7 @@ Here follows the list of GitHub Actions topics available in the current document
 
 ```yml
       - name: Set up JDK 11
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '11'
           distribution: 'temurin'
@@ -286,13 +286,13 @@ provided as repository secrets.
 
 ```yml
       - name: Login to Docker Hub
-        uses: docker/login-action@v2
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
       - name: Login to Quay.io
-        uses: docker/login-action@v2
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: quay.io
           username: ${{ secrets.QUAY_USERNAME }}
@@ -366,7 +366,7 @@ the workflow:
 
 ```yml
     - name: Setup tmate session
-      uses: mxschmitt/action-tmate@v3
+      uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3.24
       with:
         # provide access to SSH user that triggered the build
         limit-access-to-actor: true
@@ -391,11 +391,11 @@ value:
 
 ```yaml
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Setup tmate session
       # run only when explicitly requested
       if: ${{ github.event_name == 'workflow_dispatch' && inputs.debug_enabled }}
-      uses: mxschmitt/action-tmate@v3
+      uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3.24
       with:
         # provide access to SSH user that triggered the build
         limit-access-to-actor: true
@@ -427,7 +427,7 @@ the workflow a step like:
 ```yml
       - name: Trigger Downstream Builds
         if: steps.is_default_branch.outputs.result == 'true'
-        uses: actions/github-script@v5
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ secrets.BOT_GITHUB_TOKEN }}
           script: |
@@ -1011,7 +1011,7 @@ This action requires a checkout with fetch-depth option as follows:
 
 ```yaml
 
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: Alfresco/alfresco-build-tools/.github/actions/get-commit-message@v19.20.0
@@ -1216,7 +1216,7 @@ branch on a manual run (`workflow_dispatch` event).
 This action requires a checkout with `fetch-depth: 0` option as follows:
 
 ```yaml
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: Alfresco/alfresco-build-tools/.github/actions/github-list-changes@v19.20.0
@@ -1232,7 +1232,7 @@ Optionally, it can also support `issue_comment` and `pull_request_review` events
 for PRs, but it requires providing a GitHub token.
 
 ```yaml
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: Alfresco/alfresco-build-tools/.github/actions/github-list-changes@v19.20.0
@@ -2475,8 +2475,8 @@ This workflow processes the coverage report to add the total coverage percentage
 This workflow sets up a Python environment using the standard setup-python action and utilizes the pipenv action to manage Python dependencies declared in the Pipfile and based on the specified Python version
 
 ```yml
-      - uses: actions/checkout@v3
-      - uses: actions/setup-python@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: setup-python
         with:
           python-version: "3.11"
@@ -3890,7 +3890,7 @@ Then, if you are using the `docker/build-push-action` action:
 
 ```yml
 - name: Build and push
-  uses: docker/build-push-action@v5
+  uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
   with:
     push: ${{ github.actor != 'dependabot[bot]' }} # avoid pushing on dependabot pr
     tags: |
