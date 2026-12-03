@@ -86,11 +86,6 @@ runs:
       uses: $/.github/actions/cache-stats
       with:
         path: ~/.m2/repository
-        exclude: |
-          **/_remote.repositories
-          **/*.lastUpdated
-          **/resolver-status.properties
-          **/maven-metadata-local.xml
         label: ${{ inputs.cache-key-prefix }}
         maven-repository: "true"
     - name: "Install ${{ inputs.maven-settings }}"

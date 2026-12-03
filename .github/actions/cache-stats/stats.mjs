@@ -1,6 +1,14 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, matchesGlob, relative, sep } from 'node:path'
 
+// Maven Resolver rewrites these on every resolution; they are not downloaded artifacts.
+const MAVEN_BOOKKEEPING = [
+  '**/_remote.repositories',
+  '**/*.lastUpdated',
+  '**/resolver-status.properties',
+  '**/maven-metadata-local.xml',
+]
+
 export function parseList(input) {
   // Commas inside {...} belong to a brace glob such as **/*.{jar,pom}.
   return (input ?? '').split(/\n|,(?![^{]*\})/).map(s => s.trim()).filter(s => s.length > 0)
@@ -11,7 +19,8 @@ export function expandHome(p, home) {
   return p.startsWith('~/') ? join(home, p.slice(2)) : p
 }
 
-function* walk(dir) {
+/** Yields [full path, path relative to the walk's root with / separators] for each regular file. */
+function* walk(dir, rel = '') {
   let entries
   try {
     entries = readdirSync(dir, { withFileTypes: true })
@@ -22,8 +31,9 @@ function* walk(dir) {
   // Manual walk: readdirSync's own recursive mode follows symlinked directories.
   for (const entry of entries) {
     const full = join(dir, entry.name)
-    if (entry.isDirectory()) yield* walk(full)
-    else if (entry.isFile()) yield full
+    const childRel = rel ? `${rel}/${entry.name}` : entry.name
+    if (entry.isDirectory()) yield* walk(full, childRel)
+    else if (entry.isFile()) yield [full, childRel]
   }
 }
 
@@ -31,8 +41,7 @@ function* walk(dir) {
 export function takeSnapshot(roots, include, exclude) {
   const snapshot = {}
   for (const root of roots) {
-    for (const full of walk(root)) {
-      const rel = relative(root, full).split(sep).join('/')
+    for (const [full, rel] of walk(root)) {
       if (include.length > 0 && !include.some(g => matchesGlob(rel, g))) continue
       if (exclude.some(g => matchesGlob(rel, g))) continue
       const { size, mtimeMs } = lstatSync(full)
@@ -40,6 +49,10 @@ export function takeSnapshot(roots, include, exclude) {
     }
   }
   return snapshot
+}
+
+export function totalBytes(snapshot) {
+  return Object.values(snapshot).reduce((total, [size]) => total + size, 0)
 }
 
 /**
@@ -70,12 +83,13 @@ export function mavenOrigin(file) {
  * are left out and restored files downloaded again count as downloaded.
  */
 export function compareSnapshots(before, after, origin = () => null) {
-  let restoredBytes = 0
-  for (const [size] of Object.values(before)) restoredBytes += size
+  const restoredBytes = totalBytes(before)
   const added = []
+  let newFiles = 0
   let newBytes = 0
+  let updatedFiles = 0
   let updatedBytes = 0
-  let reusedBytes = restoredBytes
+  let replacedBytes = 0
   let installedFiles = 0
   let installedBytes = 0
   for (const [file, [size, mtime]] of Object.entries(after)) {
@@ -87,20 +101,22 @@ export function compareSnapshots(before, after, origin = () => null) {
       installedBytes += size
     } else if (!then) {
       added.push({ file, size, updated: false })
+      newFiles++
       newBytes += size
     } else if (from === 'remote') {
       added.push({ file, size, updated: true })
+      updatedFiles++
       updatedBytes += size
-      reusedBytes -= then[0]
+      replacedBytes += then[0]
     }
   }
   added.sort((a, b) => b.size - a.size)
-  const updatedFiles = added.filter(a => a.updated).length
+  const reusedBytes = restoredBytes - replacedBytes
   const total = reusedBytes + newBytes + updatedBytes
   return {
     restoredFiles: Object.keys(before).length,
     restoredBytes,
-    newFiles: added.length - updatedFiles,
+    newFiles,
     newBytes,
     updatedFiles,
     updatedBytes,
@@ -126,6 +142,15 @@ export function formatBytes(bytes) {
 function displayPath(file, roots) {
   const root = roots.find(r => file.startsWith(r + sep))
   return (root ? relative(root, file) : file).split(sep).join('/')
+}
+
+export function renderNotice(stats) {
+  const updated = stats.updatedFiles > 0 ? ` and ${stats.updatedFiles} downloaded again` : ''
+  const installed = stats.installedFiles > 0
+    ? `, ${formatBytes(stats.installedBytes)} installed by the job not counted`
+    : ''
+  return `${formatBytes(stats.newBytes + stats.updatedBytes)} added in ${stats.newFiles} new${updated} file(s) `
+    + `during the job, ${stats.reusedPercent.toFixed(1)}% served from cache${installed}`
 }
 
 export function renderSummary(label, stats, roots, top = 10) {
@@ -167,7 +192,7 @@ function parseReportAbove(input) {
   if (raw === '') return 50 * UNITS.mib
   const match = /^(\d+(?:\.\d+)?)\s*([a-z]*)$/i.exec(raw)
   const unit = match?.[2].toLowerCase()
-  if (!match || !(unit in UNITS)) {
+  if (!match || !Object.hasOwn(UNITS, unit)) {
     throw new Error(`report-above must be a size such as 50MiB (units B, KiB, MiB, GiB), got '${raw}'`)
   }
   return Math.round(Number(match[1]) * UNITS[unit])
@@ -179,13 +204,15 @@ export function escapeCommand(value, property = false) {
 }
 
 export function readInputs(env, home) {
+  // The runner keeps the hyphen when it maps the input name to INPUT_*.
+  const mavenRepository = (env['INPUT_MAVEN-REPOSITORY'] ?? '').trim().toLowerCase() === 'true'
+  const exclude = parseList(env.INPUT_EXCLUDE)
   return {
     roots: parseList(env.INPUT_PATH).map(p => expandHome(p, home)),
     include: parseList(env.INPUT_INCLUDE),
-    exclude: parseList(env.INPUT_EXCLUDE),
+    exclude: mavenRepository ? [...exclude, ...MAVEN_BOOKKEEPING] : exclude,
     label: (env.INPUT_LABEL ?? '').trim() || 'cache',
-    // The runner keeps the hyphen when it maps the input name to INPUT_*.
     reportAbove: parseReportAbove(env['INPUT_REPORT-ABOVE']),
-    mavenRepository: (env['INPUT_MAVEN-REPOSITORY'] ?? '').trim().toLowerCase() === 'true',
+    mavenRepository,
   }
 }

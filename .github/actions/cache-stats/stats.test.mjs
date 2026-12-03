@@ -4,16 +4,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import {
-  compareSnapshots, escapeCommand, expandHome, formatBytes, mavenOrigin, parseList, readInputs, renderSummary,
-  shouldReport, takeSnapshot,
+  compareSnapshots, escapeCommand, expandHome, formatBytes, mavenOrigin, parseList, readInputs, renderNotice,
+  renderSummary, shouldReport, takeSnapshot, totalBytes,
 } from './stats.mjs'
 
 let root
 
-function file(rel, size) {
+/** Writes a file under root, either `size` bytes or the given string content. */
+function file(rel, content) {
   const full = join(root, rel)
   mkdirSync(join(full, '..'), { recursive: true })
-  writeFileSync(full, 'x'.repeat(size))
+  writeFileSync(full, typeof content === 'string' ? content : 'x'.repeat(content))
 }
 
 beforeEach(() => {
@@ -174,8 +175,7 @@ describe('compareSnapshots', () => {
 
 describe('mavenOrigin', () => {
   function remoteRepositories(dir, ...lines) {
-    file(`${dir}/_remote.repositories`, 0)
-    writeFileSync(join(root, dir, '_remote.repositories'), ['#NOTE: internal file', '#Wed Dec 03', ...lines].join('\n'))
+    file(`${dir}/_remote.repositories`, ['#NOTE: internal file', '#Wed Dec 03', ...lines].join('\n'))
   }
 
   it('reads where each artifact came from', () => {
@@ -265,6 +265,34 @@ describe('renderSummary', () => {
   })
 })
 
+describe('renderNotice', () => {
+  const base = { newFiles: 2, newBytes: 1024, updatedFiles: 0, updatedBytes: 0, installedFiles: 0, installedBytes: 0 }
+
+  it('leads with the bytes added and the share served from cache', () => {
+    assert.equal(
+      renderNotice({ ...base, reusedPercent: 99.44 }),
+      '1.0 KiB added in 2 new file(s) during the job, 99.4% served from cache',
+    )
+  })
+
+  it('mentions files downloaded again and installed files when there are any', () => {
+    assert.equal(
+      renderNotice({
+        ...base, updatedFiles: 1, updatedBytes: 1024, installedFiles: 3, installedBytes: 2048, reusedPercent: 50,
+      }),
+      '2.0 KiB added in 2 new and 1 downloaded again file(s) during the job, 50.0% served from cache, '
+        + '2.0 KiB installed by the job not counted',
+    )
+  })
+})
+
+describe('totalBytes', () => {
+  it('sums the sizes in a snapshot', () => {
+    assert.equal(totalBytes({ '/c/a': [10, 1], '/c/b': [5, 2] }), 15)
+    assert.equal(totalBytes({}), 0)
+  })
+})
+
 describe('shouldReport', () => {
   const mib = 1024 ** 2
   const stats = (newBytes, updatedBytes = 0) => ({ newBytes, updatedBytes })
@@ -305,6 +333,20 @@ describe('readInputs', () => {
     assert.equal(maven('true'), true)
     assert.equal(maven(' TRUE '), true)
     assert.equal(maven('false'), false)
+  })
+
+  it('adds the Maven resolver bookkeeping files to exclude in maven-repository mode', () => {
+    const exclude = maven => readInputs({
+      INPUT_PATH: '/c', INPUT_EXCLUDE: 'org/own/**', 'INPUT_MAVEN-REPOSITORY': maven,
+    }, '/h').exclude
+    assert.deepEqual(exclude('false'), ['org/own/**'])
+    assert.deepEqual(exclude('true'), [
+      'org/own/**',
+      '**/_remote.repositories',
+      '**/*.lastUpdated',
+      '**/resolver-status.properties',
+      '**/maven-metadata-local.xml',
+    ])
   })
 
   it('rejects a report-above that is not a size', () => {

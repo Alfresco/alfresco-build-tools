@@ -1,7 +1,8 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import {
-  compareSnapshots, escapeCommand, formatBytes, mavenOrigin, readInputs, renderSummary, shouldReport, takeSnapshot,
+  compareSnapshots, escapeCommand, formatBytes, mavenOrigin, readInputs, renderNotice, renderSummary, shouldReport,
+  takeSnapshot,
 } from './stats.mjs'
 
 try {
@@ -13,12 +14,7 @@ try {
     const before = JSON.parse(readFileSync(file, 'utf8'))
     const after = takeSnapshot(roots, include, exclude)
     const stats = compareSnapshots(before, after, mavenRepository ? mavenOrigin : undefined)
-    let message = `${formatBytes(stats.newBytes + stats.updatedBytes)} added in ${stats.newFiles} new`
-    if (stats.updatedFiles > 0) message += ` and ${stats.updatedFiles} downloaded again`
-    message += ` file(s) during the job, ${stats.reusedPercent.toFixed(1)}% served from cache`
-    if (stats.installedFiles > 0) {
-      message += `, ${formatBytes(stats.installedBytes)} installed by the job not counted`
-    }
+    const message = renderNotice(stats)
     if (shouldReport(stats, reportAbove)) {
       const title = escapeCommand(`Cache stats: ${label}`, true)
       console.log(`::notice title=${title}::${escapeCommand(message)}`)
