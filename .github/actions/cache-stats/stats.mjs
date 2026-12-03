@@ -42,21 +42,23 @@ export function takeSnapshot(roots, include, exclude) {
 export function compareSnapshots(before, after) {
   let restoredBytes = 0
   for (const size of Object.values(before)) restoredBytes += size
-  let newFiles = 0
+  const added = []
   let newBytes = 0
   for (const [file, size] of Object.entries(after)) {
     if (!(file in before)) {
-      newFiles++
+      added.push({ file, size })
       newBytes += size
     }
   }
+  added.sort((a, b) => b.size - a.size)
   const total = restoredBytes + newBytes
   return {
     restoredFiles: Object.keys(before).length,
     restoredBytes,
-    newFiles,
+    newFiles: added.length,
     newBytes,
     reusedPercent: total === 0 ? 100 : (restoredBytes / total) * 100,
+    added,
   }
 }
 
@@ -72,8 +74,13 @@ export function formatBytes(bytes) {
   return `${value.toFixed(1)} ${unit}`
 }
 
-export function renderSummary(label, stats) {
-  return [
+function displayPath(file, roots) {
+  const root = roots.find(r => file.startsWith(r + sep))
+  return (root ? relative(root, file) : file).split(sep).join('/')
+}
+
+export function renderSummary(label, stats, roots, top = 10) {
+  const lines = [
     `### Cache stats: ${label}`,
     '',
     '| | Files | Size |',
@@ -83,7 +90,31 @@ export function renderSummary(label, stats) {
     '',
     `Served from cache: **${stats.reusedPercent.toFixed(1)}%** of the bytes.`,
     '',
-  ].join('\n')
+  ]
+  if (stats.added.length > 0) {
+    lines.push('#### Largest files added', '', '| File | Size |', '| --- | ---: |')
+    for (const { file, size } of stats.added.slice(0, top)) {
+      lines.push(`| \`${displayPath(file, roots).replace(/\|/g, '\\|')}\` | ${formatBytes(size)} |`)
+    }
+    lines.push('')
+    const hidden = stats.added.length - top
+    if (hidden > 0) lines.push(`${hidden} smaller file(s) not shown.`, '')
+  }
+  return lines.join('\n')
+}
+
+export function shouldReport(stats, reportBelow) {
+  return stats.reusedPercent < reportBelow
+}
+
+function parseReportBelow(input) {
+  const raw = (input ?? '').trim()
+  if (raw === '') return 95
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0 || value > 100) {
+    throw new Error(`report-below must be a percentage between 0 and 100, got '${raw}'`)
+  }
+  return value
 }
 
 export function escapeCommand(value, property = false) {
@@ -97,5 +128,7 @@ export function readInputs(env, home) {
     include: parseList(env.INPUT_INCLUDE),
     exclude: parseList(env.INPUT_EXCLUDE),
     label: (env.INPUT_LABEL ?? '').trim() || 'cache',
+    // The runner keeps the hyphen when it maps the input name to INPUT_*.
+    reportBelow: parseReportBelow(env['INPUT_REPORT-BELOW']),
   }
 }

@@ -18,6 +18,12 @@ inputs:
     description: name of the cache shown in the job summary
     default: "cache"
     required: false
+  report-below:
+    description: >
+      write the notice and job summary only when less than this percentage of the bytes was served from cache
+      (0-100, use 100 to report every job that added files)
+    default: "95"
+    required: false
 runs:
   using: node24
   main: main.mjs

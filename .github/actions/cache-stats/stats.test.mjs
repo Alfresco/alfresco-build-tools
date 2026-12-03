@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import {
-  compareSnapshots, escapeCommand, expandHome, formatBytes, parseList, renderSummary, takeSnapshot,
+  compareSnapshots, escapeCommand, expandHome, formatBytes, parseList, readInputs, renderSummary, shouldReport,
+  takeSnapshot,
 } from './stats.mjs'
 
 let root
@@ -80,7 +81,12 @@ describe('compareSnapshots', () => {
       newFiles: 1,
       newBytes: 100,
       reusedPercent: 75,
+      added: [{ file: '/c/n.jar', size: 100 }],
     })
+  })
+  it('lists the added files largest first', () => {
+    const after = { '/c/s.pom': 1, '/c/l.jar': 300, '/c/m.jar': 20 }
+    assert.deepEqual(compareSnapshots({}, after).added.map(a => a.file), ['/c/l.jar', '/c/m.jar', '/c/s.pom'])
   })
 
   it('reports 0% reuse on a cold cache and 100% when nothing was downloaded', () => {
@@ -99,14 +105,64 @@ describe('formatBytes', () => {
 })
 
 describe('renderSummary', () => {
+  const stats = {
+    restoredFiles: 2,
+    restoredBytes: 3 * 1024 ** 2,
+    newFiles: 1,
+    newBytes: 1024 ** 2,
+    reusedPercent: 75,
+    added: [{ file: '/home/u/.m2/repository/org/a/1.0/a-1.0.jar', size: 1024 ** 2 }],
+  }
+
   it('renders a markdown table with the reuse ratio', () => {
-    const md = renderSummary('maven', {
-      restoredFiles: 2, restoredBytes: 3 * 1024 ** 2, newFiles: 1, newBytes: 1024 ** 2, reusedPercent: 75,
-    })
+    const md = renderSummary('maven', stats, ['/home/u/.m2/repository'])
     assert.match(md, /### Cache stats: maven/)
     assert.match(md, /\| Restored from cache \| 2 \| 3\.0 MiB \|/)
     assert.match(md, /\| Added during the job \| 1 \| 1\.0 MiB \|/)
     assert.match(md, /\*\*75\.0%\*\*/)
+  })
+
+  it('lists the largest added files relative to their root', () => {
+    const md = renderSummary('maven', stats, ['/home/u/.m2/repository'])
+    assert.match(md, /\| `org\/a\/1\.0\/a-1\.0\.jar` \| 1\.0 MiB \|/)
+  })
+
+  it('caps the list and says how many files it left out', () => {
+    const added = Array.from({ length: 12 }, (_, i) => ({ file: `/r/f${i}.jar`, size: 100 - i }))
+    const md = renderSummary('maven', { ...stats, newFiles: 12, added }, ['/r'], 10)
+    assert.match(md, /`f9\.jar`/)
+    assert.doesNotMatch(md, /`f10\.jar`/)
+    assert.match(md, /2 smaller file\(s\) not shown/)
+  })
+
+  it('omits the list when nothing was added', () => {
+    const md = renderSummary('maven', { ...stats, newFiles: 0, newBytes: 0, added: [] }, ['/r'])
+    assert.doesNotMatch(md, /Largest files added/)
+  })
+})
+
+describe('shouldReport', () => {
+  it('reports only when reuse is below the threshold', () => {
+    assert.equal(shouldReport({ reusedPercent: 84.6 }, 95), true)
+    assert.equal(shouldReport({ reusedPercent: 99.9 }, 95), false)
+    assert.equal(shouldReport({ reusedPercent: 95 }, 95), false)
+    assert.equal(shouldReport({ reusedPercent: 99.9 }, 100), true)
+  })
+})
+
+describe('readInputs', () => {
+  it('defaults report-below to 95', () => {
+    assert.equal(readInputs({ INPUT_PATH: '/c' }, '/h').reportBelow, 95)
+    assert.equal(readInputs({ INPUT_PATH: '/c', 'INPUT_REPORT-BELOW': ' ' }, '/h').reportBelow, 95)
+  })
+
+  it('reads report-below as a percentage', () => {
+    assert.equal(readInputs({ INPUT_PATH: '/c', 'INPUT_REPORT-BELOW': '100' }, '/h').reportBelow, 100)
+  })
+
+  it('rejects a report-below outside 0-100', () => {
+    assert.throws(() => readInputs({ INPUT_PATH: '/c', 'INPUT_REPORT-BELOW': 'abc' }, '/h'), /report-below/)
+    assert.throws(() => readInputs({ INPUT_PATH: '/c', 'INPUT_REPORT-BELOW': '101' }, '/h'), /report-below/)
   })
 })
 
