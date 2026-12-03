@@ -81,6 +81,13 @@ runs:
         echo "::warning title=No Maven cache::No Maven cache entry starts with ${KEY_PREFIX}.
         This is expected on the first run; if it shows up on every run, make sure one job in the workflow
         uses cache-mode restore-save, since restore jobs never save."
+    - name: "Measure Maven cache reuse"
+      if: inputs.cache-mode != 'none'
+      uses: $/.github/actions/cache-stats
+      with:
+        path: ~/.m2/repository
+        label: ${{ inputs.cache-key-prefix }}
+        maven-repository: "true"
     - name: "Install ${{ inputs.maven-settings }}"
       shell: bash
       env:
