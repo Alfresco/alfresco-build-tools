@@ -90,7 +90,9 @@ runs:
           **/_remote.repositories
           **/*.lastUpdated
           **/resolver-status.properties
+          **/maven-metadata-local.xml
         label: ${{ inputs.cache-key-prefix }}
+        maven-repository: "true"
     - name: "Install ${{ inputs.maven-settings }}"
       shell: bash
       env:

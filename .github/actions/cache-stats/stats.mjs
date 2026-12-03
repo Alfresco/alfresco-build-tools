@@ -1,5 +1,5 @@
-import { lstatSync, readdirSync } from 'node:fs'
-import { join, matchesGlob, relative, sep } from 'node:path'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, dirname, join, matchesGlob, relative, sep } from 'node:path'
 
 export function parseList(input) {
   // Commas inside {...} belong to a brace glob such as **/*.{jar,pom}.
@@ -27,7 +27,7 @@ function* walk(dir) {
   }
 }
 
-/** Maps each matching file under the roots to its size in bytes. */
+/** Maps each matching file under the roots to [size in bytes, mtime in ms]. */
 export function takeSnapshot(roots, include, exclude) {
   const snapshot = {}
   for (const root of roots) {
@@ -35,35 +35,78 @@ export function takeSnapshot(roots, include, exclude) {
       const rel = relative(root, full).split(sep).join('/')
       if (include.length > 0 && !include.some(g => matchesGlob(rel, g))) continue
       if (exclude.some(g => matchesGlob(rel, g))) continue
-      snapshot[full] = lstatSync(full).size
+      const { size, mtimeMs } = lstatSync(full)
+      snapshot[full] = [size, mtimeMs]
     }
   }
   return snapshot
 }
 
 /**
- * Compares paths only: a restored file rewritten during the job counts as reused, since size and
- * mtime can't tell a re-download from a local `mvn install` of the same path.
+ * Where a file in a Maven local repository came from, per Maven Resolver's _remote.repositories:
+ * 'remote' when downloaded, 'local' when installed by a build, null when the file isn't listed.
+ * An artifact listed as both counts as 'local', so a download is never overstated.
  */
-export function compareSnapshots(before, after) {
+export function mavenOrigin(file) {
+  let content
+  try {
+    content = readFileSync(join(dirname(file), '_remote.repositories'), 'utf8')
+  } catch {
+    return null
+  }
+  let origin = null
+  const prefix = `${basename(file)}>`
+  for (const line of content.split('\n')) {
+    if (!line.startsWith(prefix)) continue
+    if (line.slice(prefix.length).trim() === '=') return 'local'
+    origin = 'remote'
+  }
+  return origin
+}
+
+/**
+ * Without an origin lookup, a restored file rewritten during the job counts as reused: size and mtime
+ * alone can't tell a download from a build writing the same path. With one, files the job installed
+ * are left out and restored files downloaded again count as downloaded.
+ */
+export function compareSnapshots(before, after, origin = () => null) {
   let restoredBytes = 0
-  for (const size of Object.values(before)) restoredBytes += size
+  for (const [size] of Object.values(before)) restoredBytes += size
   const added = []
   let newBytes = 0
-  for (const [file, size] of Object.entries(after)) {
-    if (!(file in before)) {
-      added.push({ file, size })
+  let updatedBytes = 0
+  let reusedBytes = restoredBytes
+  let installedFiles = 0
+  let installedBytes = 0
+  for (const [file, [size, mtime]] of Object.entries(after)) {
+    const then = before[file]
+    if (then && then[0] === size && then[1] === mtime) continue
+    const from = origin(file)
+    if (from === 'local') {
+      installedFiles++
+      installedBytes += size
+    } else if (!then) {
+      added.push({ file, size, updated: false })
       newBytes += size
+    } else if (from === 'remote') {
+      added.push({ file, size, updated: true })
+      updatedBytes += size
+      reusedBytes -= then[0]
     }
   }
   added.sort((a, b) => b.size - a.size)
-  const total = restoredBytes + newBytes
+  const updatedFiles = added.filter(a => a.updated).length
+  const total = reusedBytes + newBytes + updatedBytes
   return {
     restoredFiles: Object.keys(before).length,
     restoredBytes,
-    newFiles: added.length,
+    newFiles: added.length - updatedFiles,
     newBytes,
-    reusedPercent: total === 0 ? 100 : (restoredBytes / total) * 100,
+    updatedFiles,
+    updatedBytes,
+    installedFiles,
+    installedBytes,
+    reusedPercent: total === 0 ? 100 : (reusedBytes / total) * 100,
     added,
   }
 }
@@ -86,21 +129,25 @@ function displayPath(file, roots) {
 }
 
 export function renderSummary(label, stats, roots, top = 10) {
+  const row = (name, files, bytes) => `| ${name} | ${files} | ${formatBytes(bytes)} |`
   const lines = [
     `### Cache stats: ${label}`,
     '',
     '| | Files | Size |',
     '| --- | ---: | ---: |',
-    `| Restored from cache | ${stats.restoredFiles} | ${formatBytes(stats.restoredBytes)} |`,
-    `| Added during the job | ${stats.newFiles} | ${formatBytes(stats.newBytes)} |`,
-    '',
-    `Served from cache: **${stats.reusedPercent.toFixed(1)}%** of the bytes.`,
-    '',
+    row('Restored from cache', stats.restoredFiles, stats.restoredBytes),
+    row('Added during the job', stats.newFiles, stats.newBytes),
   ]
+  if (stats.updatedFiles > 0) lines.push(row('Downloaded again during the job', stats.updatedFiles, stats.updatedBytes))
+  if (stats.installedFiles > 0) {
+    lines.push(row('Installed by the job (not counted)', stats.installedFiles, stats.installedBytes))
+  }
+  lines.push('', `Served from cache: **${stats.reusedPercent.toFixed(1)}%** of the bytes.`, '')
   if (stats.added.length > 0) {
     lines.push('#### Largest files added', '', '| File | Size |', '| --- | ---: |')
-    for (const { file, size } of stats.added.slice(0, top)) {
-      lines.push(`| \`${displayPath(file, roots).replace(/\|/g, '\\|')}\` | ${formatBytes(size)} |`)
+    for (const { file, size, updated } of stats.added.slice(0, top)) {
+      const name = `\`${displayPath(file, roots).replace(/\|/g, '\\|')}\`${updated ? ' (downloaded again)' : ''}`
+      lines.push(`| ${name} | ${formatBytes(size)} |`)
     }
     lines.push('')
     const hidden = stats.added.length - top
@@ -110,7 +157,7 @@ export function renderSummary(label, stats, roots, top = 10) {
 }
 
 export function shouldReport(stats, reportAbove) {
-  return stats.newBytes > reportAbove
+  return stats.newBytes + stats.updatedBytes > reportAbove
 }
 
 const UNITS = { '': 1, b: 1, kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3 }
@@ -139,5 +186,6 @@ export function readInputs(env, home) {
     label: (env.INPUT_LABEL ?? '').trim() || 'cache',
     // The runner keeps the hyphen when it maps the input name to INPUT_*.
     reportAbove: parseReportAbove(env['INPUT_REPORT-ABOVE']),
+    mavenRepository: (env['INPUT_MAVEN-REPOSITORY'] ?? '').trim().toLowerCase() === 'true',
   }
 }

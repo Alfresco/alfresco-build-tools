@@ -536,13 +536,22 @@ workflows with many jobs stay quiet.
           label: npm # optional, default: cache
           # optional, default: 50MiB, use 0 to report every job that added files
           report-above: 50MiB
+          # optional, default: false, true when path is a Maven local repository
+          maven-repository: false
 ```
 
 Globs are relative to each `path`. A file counts as new when it was not there
-after the restore, so files the job writes itself (for example artifacts from
-`mvn install`) count as new too. Use `exclude` to leave them out.
+after the restore, so files the job writes itself count as new too. Use
+`exclude` to leave them out.
 
-`setup-java-build` already runs it on `~/.m2/repository`. With `actions/setup-*`
+With `maven-repository: true`, it reads Maven's `_remote.repositories` files to
+tell downloads from artifacts the job built and installed itself. Installed
+artifacts are left out of the downloaded bytes and shown on their own row. A
+restored artifact downloaded again during the job, such as a newer SNAPSHOT,
+counts as downloaded.
+
+`setup-java-build` already runs it on `~/.m2/repository` with
+`maven-repository: true`. With `actions/setup-*`
 built-in caching, point `path` at the package manager's cache directory, for
 example the output of `npm config get cache`.
 

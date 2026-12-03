@@ -24,6 +24,12 @@ inputs:
       (eg. 50MiB, units B, KiB, MiB, GiB; use 0 to report every job that added files)
     default: "50MiB"
     required: false
+  maven-repository:
+    description: >
+      set to true when path is a Maven local repository, to read _remote.repositories and tell downloads from
+      artifacts the job installed itself
+    default: "false"
+    required: false
 runs:
   using: node24
   main: main.mjs

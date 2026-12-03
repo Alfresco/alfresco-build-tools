@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import {
-  compareSnapshots, escapeCommand, expandHome, formatBytes, parseList, readInputs, renderSummary, shouldReport,
-  takeSnapshot,
+  compareSnapshots, escapeCommand, expandHome, formatBytes, mavenOrigin, parseList, readInputs, renderSummary,
+  shouldReport, takeSnapshot,
 } from './stats.mjs'
 
 let root
@@ -44,12 +44,14 @@ describe('expandHome', () => {
 })
 
 describe('takeSnapshot', () => {
-  it('records the size of every file under the roots', () => {
+  it('records the size and modification time of every file under the roots', () => {
     file('org/a/a.jar', 10)
     file('org/a/a.pom', 3)
+    const jar = join(root, 'org/a/a.jar')
+    const pom = join(root, 'org/a/a.pom')
     assert.deepEqual(takeSnapshot([root], [], []), {
-      [join(root, 'org/a/a.jar')]: 10,
-      [join(root, 'org/a/a.pom')]: 3,
+      [jar]: [10, statSync(jar).mtimeMs],
+      [pom]: [3, statSync(pom).mtimeMs],
     })
   })
 
@@ -98,30 +100,99 @@ describe('takeSnapshot', () => {
 
 describe('compareSnapshots', () => {
   it('counts files that were not there after the restore as new', () => {
-    const before = { '/c/a.jar': 100, '/c/b.jar': 200 }
-    const after = { '/c/a.jar': 100, '/c/b.jar': 200, '/c/n.jar': 100 }
+    const before = { '/c/a.jar': [100, 1], '/c/b.jar': [200, 1] }
+    const after = { '/c/a.jar': [100, 1], '/c/b.jar': [200, 1], '/c/n.jar': [100, 2] }
     assert.deepEqual(compareSnapshots(before, after), {
       restoredFiles: 2,
       restoredBytes: 300,
       newFiles: 1,
       newBytes: 100,
+      updatedFiles: 0,
+      updatedBytes: 0,
+      installedFiles: 0,
+      installedBytes: 0,
       reusedPercent: 75,
-      added: [{ file: '/c/n.jar', size: 100 }],
+      added: [{ file: '/c/n.jar', size: 100, updated: false }],
     })
   })
-  it('counts a restored file rewritten during the job as reused', () => {
-    assert.equal(compareSnapshots({ '/c/a.jar': 100 }, { '/c/a.jar': 300 }).reusedPercent, 100)
+
+  it('counts a restored file rewritten during the job as reused when its origin is unknown', () => {
+    const stats = compareSnapshots({ '/c/a.jar': [100, 1] }, { '/c/a.jar': [300, 2] })
+    assert.equal(stats.reusedPercent, 100)
+    assert.equal(stats.updatedFiles, 0)
   })
 
   it('lists the added files largest first', () => {
-    const after = { '/c/s.pom': 1, '/c/l.jar': 300, '/c/m.jar': 20 }
+    const after = { '/c/s.pom': [1, 1], '/c/l.jar': [300, 1], '/c/m.jar': [20, 1] }
     assert.deepEqual(compareSnapshots({}, after).added.map(a => a.file), ['/c/l.jar', '/c/m.jar', '/c/s.pom'])
   })
 
   it('reports 0% reuse on a cold cache and 100% when nothing was downloaded', () => {
-    assert.equal(compareSnapshots({}, { '/c/a.jar': 5 }).reusedPercent, 0)
-    assert.equal(compareSnapshots({ '/c/a.jar': 5 }, { '/c/a.jar': 5 }).reusedPercent, 100)
+    assert.equal(compareSnapshots({}, { '/c/a.jar': [5, 1] }).reusedPercent, 0)
+    assert.equal(compareSnapshots({ '/c/a.jar': [5, 1] }, { '/c/a.jar': [5, 1] }).reusedPercent, 100)
     assert.equal(compareSnapshots({}, {}).reusedPercent, 100)
+  })
+
+  describe('with an origin lookup', () => {
+    const origins = { '/c/own.war': 'local', '/c/dep.jar': 'remote', '/c/snap.jar': 'remote', '/c/mod.jar': 'local' }
+    const origin = file => origins[file] ?? null
+    const before = { '/c/kept.jar': [100, 1], '/c/snap.jar': [100, 1], '/c/mod.jar': [100, 1], '/c/meta.xml': [1, 1] }
+    const after = {
+      '/c/kept.jar': [100, 1],
+      '/c/snap.jar': [120, 2],
+      '/c/mod.jar': [150, 2],
+      '/c/meta.xml': [2, 2],
+      '/c/own.war': [500, 2],
+      '/c/dep.jar': [40, 2],
+      '/c/unlisted.sha1': [10, 2],
+    }
+    const stats = compareSnapshots(before, after, origin)
+
+    it('leaves out new and rewritten files installed by the job', () => {
+      assert.equal(stats.installedFiles, 2)
+      assert.equal(stats.installedBytes, 650)
+      assert.ok(!stats.added.some(a => a.file === '/c/own.war' || a.file === '/c/mod.jar'))
+    })
+
+    it('counts new downloaded or unlisted files as new', () => {
+      assert.equal(stats.newFiles, 2)
+      assert.equal(stats.newBytes, 50)
+    })
+
+    it('counts restored files downloaded again as updated, and only those', () => {
+      assert.equal(stats.updatedFiles, 1)
+      assert.equal(stats.updatedBytes, 120)
+      assert.deepEqual(stats.added[0], { file: '/c/snap.jar', size: 120, updated: true })
+    })
+
+    it('stops counting a re-downloaded file as served from cache', () => {
+      // served: kept.jar 100 + mod.jar 100 + meta.xml 1; downloaded: 50 new + 120 updated
+      assert.equal(stats.reusedPercent, (201 / (201 + 170)) * 100)
+    })
+  })
+})
+
+describe('mavenOrigin', () => {
+  function remoteRepositories(dir, ...lines) {
+    file(`${dir}/_remote.repositories`, 0)
+    writeFileSync(join(root, dir, '_remote.repositories'), ['#NOTE: internal file', '#Wed Dec 03', ...lines].join('\n'))
+  }
+
+  it('reads where each artifact came from', () => {
+    remoteRepositories('org/a/1.0', 'a-1.0.jar>central=', 'a-1.0.pom>=')
+    assert.equal(mavenOrigin(join(root, 'org/a/1.0/a-1.0.jar')), 'remote')
+    assert.equal(mavenOrigin(join(root, 'org/a/1.0/a-1.0.pom')), 'local')
+  })
+
+  it('treats an artifact both downloaded and installed as installed', () => {
+    remoteRepositories('org/a/1.0', 'a-1.0.jar>central=', 'a-1.0.jar>=')
+    assert.equal(mavenOrigin(join(root, 'org/a/1.0/a-1.0.jar')), 'local')
+  })
+
+  it('returns null for unlisted files or folders without the file', () => {
+    remoteRepositories('org/a/1.0', 'a-1.0.jar>central=')
+    assert.equal(mavenOrigin(join(root, 'org/a/1.0/maven-metadata-central.xml')), null)
+    assert.equal(mavenOrigin(join(root, 'org/b/1.0/b-1.0.jar')), null)
   })
 })
 
@@ -139,8 +210,12 @@ describe('renderSummary', () => {
     restoredBytes: 3 * 1024 ** 2,
     newFiles: 1,
     newBytes: 1024 ** 2,
+    updatedFiles: 0,
+    updatedBytes: 0,
+    installedFiles: 0,
+    installedBytes: 0,
     reusedPercent: 75,
-    added: [{ file: '/home/u/.m2/repository/org/a/1.0/a-1.0.jar', size: 1024 ** 2 }],
+    added: [{ file: '/home/u/.m2/repository/org/a/1.0/a-1.0.jar', size: 1024 ** 2, updated: false }],
   }
 
   it('renders a markdown table with the reuse ratio', () => {
@@ -154,6 +229,26 @@ describe('renderSummary', () => {
   it('lists the largest added files relative to their root', () => {
     const md = renderSummary('maven', stats, ['/home/u/.m2/repository'])
     assert.match(md, /\| `org\/a\/1\.0\/a-1\.0\.jar` \| 1\.0 MiB \|/)
+  })
+
+  it('leaves out the updated and installed rows when there are none', () => {
+    const md = renderSummary('maven', stats, ['/home/u/.m2/repository'])
+    assert.doesNotMatch(md, /Downloaded again/)
+    assert.doesNotMatch(md, /Installed by the job/)
+  })
+
+  it('shows re-downloaded and installed files, and marks re-downloads in the list', () => {
+    const md = renderSummary('maven', {
+      ...stats,
+      updatedFiles: 1,
+      updatedBytes: 2048,
+      installedFiles: 3,
+      installedBytes: 400 * 1024 ** 2,
+      added: [...stats.added, { file: '/home/u/.m2/repository/org/b/b-SNAPSHOT.jar', size: 2048, updated: true }],
+    }, ['/home/u/.m2/repository'])
+    assert.match(md, /\| Downloaded again during the job \| 1 \| 2\.0 KiB \|/)
+    assert.match(md, /\| Installed by the job \(not counted\) \| 3 \| 400\.0 MiB \|/)
+    assert.match(md, /\| `org\/b\/b-SNAPSHOT\.jar` \(downloaded again\) \| 2\.0 KiB \|/)
   })
 
   it('caps the list and says how many files it left out', () => {
@@ -171,13 +266,19 @@ describe('renderSummary', () => {
 })
 
 describe('shouldReport', () => {
-  it('reports only when the job added more bytes than the threshold', () => {
-    const mib = 1024 ** 2
-    assert.equal(shouldReport({ newBytes: 400 * mib }, 50 * mib), true)
-    assert.equal(shouldReport({ newBytes: 2 * mib }, 50 * mib), false)
-    assert.equal(shouldReport({ newBytes: 50 * mib }, 50 * mib), false)
-    assert.equal(shouldReport({ newBytes: 1 }, 0), true)
-    assert.equal(shouldReport({ newBytes: 0 }, 0), false)
+  const mib = 1024 ** 2
+  const stats = (newBytes, updatedBytes = 0) => ({ newBytes, updatedBytes })
+
+  it('reports only when the job downloaded more bytes than the threshold', () => {
+    assert.equal(shouldReport(stats(400 * mib), 50 * mib), true)
+    assert.equal(shouldReport(stats(2 * mib), 50 * mib), false)
+    assert.equal(shouldReport(stats(50 * mib), 50 * mib), false)
+    assert.equal(shouldReport(stats(1), 0), true)
+    assert.equal(shouldReport(stats(0), 0), false)
+  })
+
+  it('counts files downloaded again toward the threshold', () => {
+    assert.equal(shouldReport(stats(30 * mib, 30 * mib), 50 * mib), true)
   })
 })
 
@@ -196,6 +297,14 @@ describe('readInputs', () => {
     assert.equal(read('1.5 KiB'), 1536)
     assert.equal(read('100MiB'), 100 * 1024 ** 2)
     assert.equal(read('2gib'), 2 * 1024 ** 3)
+  })
+
+  it('turns maven-repository on only for true', () => {
+    const maven = value => readInputs({ INPUT_PATH: '/c', 'INPUT_MAVEN-REPOSITORY': value }, '/h').mavenRepository
+    assert.equal(readInputs({ INPUT_PATH: '/c' }, '/h').mavenRepository, false)
+    assert.equal(maven('true'), true)
+    assert.equal(maven(' TRUE '), true)
+    assert.equal(maven('false'), false)
   })
 
   it('rejects a report-above that is not a size', () => {
