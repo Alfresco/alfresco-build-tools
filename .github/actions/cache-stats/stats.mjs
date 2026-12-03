@@ -144,13 +144,26 @@ function displayPath(file, roots) {
   return (root ? relative(root, file) : file).split(sep).join('/')
 }
 
+const LABELS = {
+  restored: 'Restored from cache',
+  downloaded: 'Downloaded',
+  downloadedAgain: 'Downloaded again',
+  served: 'Served from cache',
+  installed: 'Installed by the job',
+}
+// Wide enough for every label, so values line up whichever optional rows are shown.
+const LABEL_WIDTH = Math.max(...Object.values(LABELS).map(l => l.length)) + 2
+
 export function renderNotice(stats) {
-  const updated = stats.updatedFiles > 0 ? ` and ${stats.updatedFiles} downloaded again` : ''
-  const installed = stats.installedFiles > 0
-    ? `, ${formatBytes(stats.installedBytes)} installed by the job not counted`
-    : ''
-  return `${formatBytes(stats.newBytes + stats.updatedBytes)} added in ${stats.newFiles} new${updated} file(s) `
-    + `during the job, ${stats.reusedPercent.toFixed(1)}% served from cache${installed}`
+  const rows = [[LABELS.downloaded, `${formatBytes(stats.newBytes)} in ${stats.newFiles} new file(s)`]]
+  if (stats.updatedFiles > 0) {
+    rows.push([LABELS.downloadedAgain, `${formatBytes(stats.updatedBytes)} in ${stats.updatedFiles} file(s)`])
+  }
+  rows.push([LABELS.served, `${stats.reusedPercent.toFixed(1)}%`])
+  if (stats.installedFiles > 0) {
+    rows.push([LABELS.installed, `${formatBytes(stats.installedBytes)} (not counted)`])
+  }
+  return rows.map(([name, value]) => (name + ':').padEnd(LABEL_WIDTH) + value).join('\n')
 }
 
 export function renderSummary(label, stats, roots, top = 10) {
@@ -160,16 +173,16 @@ export function renderSummary(label, stats, roots, top = 10) {
     '',
     '| | Files | Size |',
     '| --- | ---: | ---: |',
-    row('Restored from cache', stats.restoredFiles, stats.restoredBytes),
-    row('Added during the job', stats.newFiles, stats.newBytes),
+    row(LABELS.restored, stats.restoredFiles, stats.restoredBytes),
+    row(LABELS.downloaded, stats.newFiles, stats.newBytes),
   ]
-  if (stats.updatedFiles > 0) lines.push(row('Downloaded again during the job', stats.updatedFiles, stats.updatedBytes))
+  if (stats.updatedFiles > 0) lines.push(row(LABELS.downloadedAgain, stats.updatedFiles, stats.updatedBytes))
   if (stats.installedFiles > 0) {
-    lines.push(row('Installed by the job (not counted)', stats.installedFiles, stats.installedBytes))
+    lines.push(row(`${LABELS.installed} (not counted)`, stats.installedFiles, stats.installedBytes))
   }
-  lines.push('', `Served from cache: **${stats.reusedPercent.toFixed(1)}%** of the bytes.`, '')
+  lines.push('', `${LABELS.served}: **${stats.reusedPercent.toFixed(1)}%** of the bytes.`, '')
   if (stats.added.length > 0) {
-    lines.push('#### Largest files added', '', '| File | Size |', '| --- | ---: |')
+    lines.push('#### Largest files downloaded', '', '| File | Size |', '| --- | ---: |')
     for (const { file, size, updated } of stats.added.slice(0, top)) {
       const name = `\`${displayPath(file, roots).replace(/\|/g, '\\|')}\`${updated ? ' (downloaded again)' : ''}`
       lines.push(`| ${name} | ${formatBytes(size)} |`)

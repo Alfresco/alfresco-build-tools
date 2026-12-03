@@ -222,7 +222,7 @@ describe('renderSummary', () => {
     const md = renderSummary('maven', stats, ['/home/u/.m2/repository'])
     assert.match(md, /### Cache stats: maven/)
     assert.match(md, /\| Restored from cache \| 2 \| 3\.0 MiB \|/)
-    assert.match(md, /\| Added during the job \| 1 \| 1\.0 MiB \|/)
+    assert.match(md, /\| Downloaded \| 1 \| 1\.0 MiB \|/)
     assert.match(md, /\*\*75\.0%\*\*/)
   })
 
@@ -246,7 +246,7 @@ describe('renderSummary', () => {
       installedBytes: 400 * 1024 ** 2,
       added: [...stats.added, { file: '/home/u/.m2/repository/org/b/b-SNAPSHOT.jar', size: 2048, updated: true }],
     }, ['/home/u/.m2/repository'])
-    assert.match(md, /\| Downloaded again during the job \| 1 \| 2\.0 KiB \|/)
+    assert.match(md, /\| Downloaded again \| 1 \| 2\.0 KiB \|/)
     assert.match(md, /\| Installed by the job \(not counted\) \| 3 \| 400\.0 MiB \|/)
     assert.match(md, /\| `org\/b\/b-SNAPSHOT\.jar` \(downloaded again\) \| 2\.0 KiB \|/)
   })
@@ -261,28 +261,29 @@ describe('renderSummary', () => {
 
   it('omits the list when nothing was added', () => {
     const md = renderSummary('maven', { ...stats, newFiles: 0, newBytes: 0, added: [] }, ['/r'])
-    assert.doesNotMatch(md, /Largest files added/)
+    assert.doesNotMatch(md, /Largest files downloaded/)
   })
 })
 
 describe('renderNotice', () => {
   const base = { newFiles: 2, newBytes: 1024, updatedFiles: 0, updatedBytes: 0, installedFiles: 0, installedBytes: 0 }
 
-  it('leads with the bytes added and the share served from cache', () => {
-    assert.equal(
-      renderNotice({ ...base, reusedPercent: 99.44 }),
-      '1.0 KiB added in 2 new file(s) during the job, 99.4% served from cache',
-    )
+  it('lists the downloads and the share served from cache, one aligned row each', () => {
+    assert.equal(renderNotice({ ...base, reusedPercent: 99.44 }), [
+      'Downloaded:           1.0 KiB in 2 new file(s)',
+      'Served from cache:    99.4%',
+    ].join('\n'))
   })
 
-  it('mentions files downloaded again and installed files when there are any', () => {
-    assert.equal(
-      renderNotice({
-        ...base, updatedFiles: 1, updatedBytes: 1024, installedFiles: 3, installedBytes: 2048, reusedPercent: 50,
-      }),
-      '2.0 KiB added in 2 new and 1 downloaded again file(s) during the job, 50.0% served from cache, '
-        + '2.0 KiB installed by the job not counted',
-    )
+  it('adds rows for files downloaded again and installed by the job when there are any', () => {
+    assert.equal(renderNotice({
+      ...base, updatedFiles: 1, updatedBytes: 512, installedFiles: 3, installedBytes: 2048, reusedPercent: 50,
+    }), [
+      'Downloaded:           1.0 KiB in 2 new file(s)',
+      'Downloaded again:     512 B in 1 file(s)',
+      'Served from cache:    50.0%',
+      'Installed by the job: 2.0 KiB (not counted)',
+    ].join('\n'))
   })
 })
 

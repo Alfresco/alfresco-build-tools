@@ -14,13 +14,14 @@ try {
     const before = JSON.parse(readFileSync(file, 'utf8'))
     const after = takeSnapshot(roots, include, exclude)
     const stats = compareSnapshots(before, after, mavenRepository ? mavenOrigin : undefined)
+    const title = `Cache stats: ${label}`
     const message = renderNotice(stats)
     if (shouldReport(stats, reportAbove)) {
-      const title = escapeCommand(`Cache stats: ${label}`, true)
-      console.log(`::notice title=${title}::${escapeCommand(message)}`)
+      console.log(`::notice title=${escapeCommand(title, true)}::${escapeCommand(message)}`)
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, renderSummary(label, stats, roots))
     } else {
-      console.log(`${label}: ${message}, not reported (threshold ${formatBytes(reportAbove)})`)
+      const details = message.replace(/^/gm, '  ')
+      console.log(`${title} (not reported, under the ${formatBytes(reportAbove)} threshold)\n${details}`)
     }
   }
 } catch (error) {
