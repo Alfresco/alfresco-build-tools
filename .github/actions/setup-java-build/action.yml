@@ -86,7 +86,6 @@ runs:
       uses: $/.github/actions/cache-stats
       with:
         path: ~/.m2/repository
-        # Resolver bookkeeping, not downloaded artifacts
         exclude: |
           **/_remote.repositories
           **/*.lastUpdated
