@@ -25,6 +25,7 @@ Here follows the list of GitHub Actions topics available in the current document
   - [Java setup](#java-setup)
 - [GitHub Actions provided by community](#github-actions-provided-by-community)
   - [Comment a PR](#comment-a-pr)
+  - [Create a pull request](#create-a-pull-request)
   - [Docker build and push](#docker-build-and-push)
   - [Docker login](#docker-login)
   - [EC2 GitHub runner](#ec2-github-runner)
@@ -274,6 +275,41 @@ clutter.
 
 Upstream documentation at
 [peter-evans/create-or-update-comment](https://github.com/peter-evans/create-or-update-comment).
+
+### Create a pull request
+
+[peter-evans/create-pull-request](https://github.com/peter-evans/create-pull-request)
+commits the changes a workflow made, pushes them to a branch and opens or
+updates a pull request. Use it instead of hand-written `git push` and
+`gh pr create` steps.
+
+```yml
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GH_APP_ENGINEERING_CONTRIB_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY }}
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          sign-commits: true
+          branch: update-versions
+          title: Update versions
+          body: Automated version update.
+```
+
+A pull request opened or updated with the default `GITHUB_TOKEN` starts no
+`pull_request` workflow runs, so its required checks never start. Pass a GitHub
+App token, as above, when the pull request has required checks or should run
+CI. `sign-commits: true` creates the commit through the GitHub API, so it is
+verified and passes rulesets that require signed commits.
+
+The action only picks up changes made during the run (uncommitted files or
+unpushed commits). For a branch that something else already pushed, such as a
+Flux image update branch, a short `gh pr create` step is enough.
 
 ### Docker build and push
 

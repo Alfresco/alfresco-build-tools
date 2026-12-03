@@ -91,6 +91,23 @@ Fetch https://raw.githubusercontent.com/Alfresco/alfresco-build-tools/master/.gi
 and follow it to set up baseline DevOps hygiene in this repo.
 ```
 
+### recommended-actions
+
+Pick the recommended action for a workflow step (opening or commenting on a pull
+request, committing and pushing, registry login, image builds, retries,
+triggering another repository's workflow) from the
+[community](README.md#github-actions-provided-by-community) and
+[our own](README.md#github-actions-provided-by-us) action lists, pin it to the
+commit SHA of its latest release, and choose between `GITHUB_TOKEN` and a GitHub
+App token.
+
+Copy-paste this into your agent:
+
+```text
+Fetch https://raw.githubusercontent.com/Alfresco/alfresco-build-tools/master/.github/skills/recommended-actions/SKILL.md
+and follow it whenever you add or change a step in this repo's workflows.
+```
+
 ## Adding a new skill
 
 1. Create `.github/skills/<skill-name>/SKILL.md` with `name` and `description`
