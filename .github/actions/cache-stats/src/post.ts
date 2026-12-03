@@ -1,7 +1,7 @@
 import * as core from '@actions/core'
 import { readFileSync } from 'fs'
 import { readInputs } from './inputs'
-import { compareSnapshots, renderSummary, Snapshot, takeSnapshot } from './stats'
+import { compareSnapshots, renderSummary, takeSnapshot, type Snapshot } from './stats'
 
 async function run(): Promise<void> {
   const file = core.getState('snapshot')
