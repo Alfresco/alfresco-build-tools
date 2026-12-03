@@ -4,6 +4,7 @@ on:
   push:
     branches: [ master ]
     paths:
+      - ".github/actions/cache-stats/**"
       - ".github/actions/dispatch-resume-workflow/**"
       - ".github/actions/release-notes-aggregator/**"
       - ".github/workflows/js-action-ci.yml"
@@ -12,6 +13,7 @@ on:
   pull_request:
     branches: [ master ]
     paths:
+      - ".github/actions/cache-stats/**"
       - ".github/actions/dispatch-resume-workflow/**"
       - ".github/actions/release-notes-aggregator/**"
       - ".github/workflows/js-action-ci.yml"
@@ -28,6 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         action:
+          - cache-stats
           - dispatch-resume-workflow
           - release-notes-aggregator
     uses: ./.github/workflows/reusable-js-action-ci.yml
