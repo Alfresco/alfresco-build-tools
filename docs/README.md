@@ -384,6 +384,10 @@ at no extra cost (no GPG/SSH key management required). This lets the consuming
 repositories enable [repository rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
 that require signed commits while still allowing these automated commits.
 
+Commits pushed with the default `GITHUB_TOKEN` start no workflow runs. When the
+commit should run CI, pass a GitHub App token in the `token` input, minted as in
+[Create a pull request](#create-a-pull-request).
+
 ### pmd
 
 [Yet Another PMD Scan](https://github.com/Alfresco/ya-pmd-scan) is a GitHub Action primarily for Alfresco repositories. It is a bit more involved than most of the actions in this repository and so has been split out into a repository of its own.
@@ -462,11 +466,20 @@ the workflow a step like:
 [actions/github-script](https://github.com/actions/github-script) can be used, here is a sample:
 
 ```yml
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GH_APP_ENGINEERING_CONTRIB_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY }}
+          owner: Alfresco
+          repositories: alfresco-process-connector-services
+          permission-actions: write
       - name: Trigger Downstream Builds
         if: steps.is_default_branch.outputs.result == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          github-token: ${{ secrets.BOT_GITHUB_TOKEN }}
+          github-token: ${{ steps.app-token.outputs.token }}
           script: |
             await github.rest.actions.createWorkflowDispatch({
               owner: 'Alfresco',
@@ -476,7 +489,10 @@ the workflow a step like:
             });
 ```
 
-Note that this requires using a dedicated token.
+`GITHUB_TOKEN` can't reach another repository, so mint a GitHub App token.
+List the target in `repositories`: with `owner` alone, the token covers every
+repository the App is installed on. The App needs the Actions write permission
+on the target repository.
 
 Also, the triggered workflow should allow workflow dispatch in its definition (and this configuration should be setup
 on the default branch):
@@ -637,6 +653,11 @@ steps:
 ```
 
 ### configure-git-author
+
+> Deprecated: commit through the GitHub API with
+> [Git commit and push](#git-commit-and-push) or
+> [Create a pull request](#create-a-pull-request) instead. Those commits are
+> verified and need no git author.
 
 Configures the git username and email to associate commits with the provided identity
 
@@ -1064,6 +1085,11 @@ If you only need the commit header (first line), you can set the `header-only` i
 
 ### git-commit-changes
 
+> Deprecated: commit through the GitHub API with
+> [Git commit and push](#git-commit-and-push) or
+> [Create a pull request](#create-a-pull-request) instead. Those commits are
+> verified without a GPG key.
+
 Commits local changes after configuring git user and showing the status of what is going be committed.
 If `skip-if-no-changes` input is set to `true` then an empty commit will not be committed at all.
 
@@ -1080,9 +1106,6 @@ unencrypted / have no passphrase). Omit the GPG inputs to keep unsigned commits.
         gpg-private-key: ${{ secrets.HXPS_GIT_COMMIT_SIGNING_PRIVATE_KEY }}
         gpg-private-key-fingerprint: ${{ secrets.HXPS_GIT_COMMIT_SIGNING_FINGERPRINT }}
 ```
-
-> Consider using [git-commit-and-push](#git-commit-and-push) instead which
-> provides additional features.
 
 ### git-latest-tag
 
