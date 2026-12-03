@@ -548,7 +548,8 @@ With `maven-repository: true`, it reads Maven's `_remote.repositories` files to
 tell downloads from artifacts the job built and installed itself. Installed
 artifacts are left out of the downloaded bytes and shown on their own row. A
 restored artifact downloaded again during the job, such as a newer SNAPSHOT,
-counts as downloaded. Maven's own bookkeeping files (`_remote.repositories`,
+counts as downloaded. The `-SNAPSHOT` copy Maven makes of a downloaded
+timestamped SNAPSHOT isn't counted a second time. Maven's own bookkeeping files (`_remote.repositories`,
 `*.lastUpdated`, `resolver-status.properties`, `maven-metadata-local.xml`) are
 excluded automatically.
 

@@ -56,11 +56,30 @@ export function totalBytes(snapshot) {
 }
 
 /**
- * Where a file in a Maven local repository came from, per Maven Resolver's _remote.repositories:
- * 'remote' when downloaded, 'local' when installed by a build, null when the file isn't listed.
- * An artifact listed as both counts as 'local', so a download is never overstated.
+ * Maven Resolver's snapshot normalization copies a downloaded foo-1.0-<yyyyMMdd.HHmmss-N>.jar to
+ * foo-1.0-SNAPSHOT.jar with the same size and mtime: one download, two files on disk.
  */
-export function mavenOrigin(file) {
+function isSnapshotCopy(file, after) {
+  const name = basename(file)
+  const own = after[file]
+  if (!own || !name.includes('SNAPSHOT')) return false
+  const escaped = name.split('SNAPSHOT').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const stamped = new RegExp(`^${escaped.join('\\d{8}\\.\\d{6}-\\d+')}$`)
+  const dir = dirname(file)
+  return readdirSync(dir).some(sibling => {
+    const other = after[join(dir, sibling)]
+    return stamped.test(sibling) && other?.[0] === own[0] && other[1] === own[1]
+  })
+}
+
+/**
+ * Where a file in a Maven local repository came from, per Maven Resolver's _remote.repositories:
+ * 'remote' when downloaded, 'local' when installed by a build, null when the file isn't listed,
+ * and 'copy' for a -SNAPSHOT copy of a timestamped download in `after`, which isn't a second download.
+ * An artifact listed as both downloaded and installed counts as 'local', so a download is never overstated.
+ */
+export function mavenOrigin(file, after = {}) {
+  if (isSnapshotCopy(file, after)) return 'copy'
   let content
   try {
     content = readFileSync(join(dirname(file), '_remote.repositories'), 'utf8')
@@ -80,7 +99,7 @@ export function mavenOrigin(file) {
 /**
  * Without an origin lookup, a restored file rewritten during the job counts as reused: size and mtime
  * alone can't tell a download from a build writing the same path. With one, files the job installed
- * are left out and restored files downloaded again count as downloaded.
+ * and local copies are left out, and restored files downloaded again count as downloaded.
  */
 export function compareSnapshots(before, after, origin = () => null) {
   const restoredBytes = totalBytes(before)
@@ -95,7 +114,8 @@ export function compareSnapshots(before, after, origin = () => null) {
   for (const [file, [size, mtime]] of Object.entries(after)) {
     const then = before[file]
     if (then && then[0] === size && then[1] === mtime) continue
-    const from = origin(file)
+    const from = origin(file, after)
+    if (from === 'copy') continue
     if (from === 'local') {
       installedFiles++
       installedBytes += size

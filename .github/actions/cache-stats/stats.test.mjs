@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
@@ -171,6 +171,25 @@ describe('compareSnapshots', () => {
       assert.equal(stats.reusedPercent, (201 / (201 + 170)) * 100)
     })
   })
+
+  it('skips files the lookup reports as local copies of another file', () => {
+    const after = { '/c/s/a-1.0-20261203.120000-1.jar': [30, 5], '/c/s/a-1.0-SNAPSHOT.jar': [30, 5] }
+    const origin = file => (file.endsWith('-SNAPSHOT.jar') ? 'copy' : 'remote')
+    const stats = compareSnapshots({}, after, origin)
+    assert.equal(stats.newFiles, 1)
+    assert.equal(stats.newBytes, 30)
+    assert.equal(stats.installedFiles, 0)
+  })
+
+  it('passes the end-of-job snapshot to the lookup', () => {
+    const after = { '/c/a.jar': [1, 1] }
+    let seen
+    compareSnapshots({}, after, (_, snapshot) => {
+      seen = snapshot
+      return null
+    })
+    assert.equal(seen, after)
+  })
 })
 
 describe('mavenOrigin', () => {
@@ -193,6 +212,38 @@ describe('mavenOrigin', () => {
     remoteRepositories('org/a/1.0', 'a-1.0.jar>central=')
     assert.equal(mavenOrigin(join(root, 'org/a/1.0/maven-metadata-central.xml')), null)
     assert.equal(mavenOrigin(join(root, 'org/b/1.0/b-1.0.jar')), null)
+  })
+
+  describe('snapshot normalization', () => {
+    const dir = 'org/s/1.0-SNAPSHOT'
+    const path = name => join(root, dir, name)
+
+    // Maven Resolver copies a downloaded timestamped SNAPSHOT to its -SNAPSHOT name, keeping size and mtime.
+    function download(copyMtime = 1) {
+      remoteRepositories(dir, 's-1.0-20261203.120000-1.jar>nexus=', 's-1.0-SNAPSHOT.jar>nexus=')
+      file(`${dir}/s-1.0-20261203.120000-1.jar`, 30)
+      file(`${dir}/s-1.0-SNAPSHOT.jar`, 30)
+      utimesSync(path('s-1.0-20261203.120000-1.jar'), 1, 1)
+      utimesSync(path('s-1.0-SNAPSHOT.jar'), 1, copyMtime)
+      return takeSnapshot([root], [], [])
+    }
+
+    it('reports the -SNAPSHOT copy of a timestamped download as a copy', () => {
+      const after = download()
+      assert.equal(mavenOrigin(path('s-1.0-SNAPSHOT.jar'), after), 'copy')
+      assert.equal(mavenOrigin(path('s-1.0-20261203.120000-1.jar'), after), 'remote')
+    })
+
+    it('does not treat a -SNAPSHOT file as a copy when its mtime differs', () => {
+      const after = download(2)
+      assert.equal(mavenOrigin(path('s-1.0-SNAPSHOT.jar'), after), 'remote')
+    })
+
+    it('does not treat a locally installed -SNAPSHOT file as a copy', () => {
+      remoteRepositories(dir, 's-1.0-SNAPSHOT.jar>=')
+      file(`${dir}/s-1.0-SNAPSHOT.jar`, 30)
+      assert.equal(mavenOrigin(path('s-1.0-SNAPSHOT.jar'), takeSnapshot([root], [], [])), 'local')
+    })
   })
 })
 
