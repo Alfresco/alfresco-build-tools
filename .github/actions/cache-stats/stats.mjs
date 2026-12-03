@@ -2,7 +2,8 @@ import { lstatSync, readdirSync } from 'node:fs'
 import { join, matchesGlob, relative, sep } from 'node:path'
 
 export function parseList(input) {
-  return (input ?? '').split(/[\n,]/).map(s => s.trim()).filter(s => s.length > 0)
+  // Commas inside {...} belong to a brace glob such as **/*.{jar,pom}.
+  return (input ?? '').split(/\n|,(?![^{]*\})/).map(s => s.trim()).filter(s => s.length > 0)
 }
 
 export function expandHome(p, home) {
@@ -14,8 +15,9 @@ function* walk(dir) {
   let entries
   try {
     entries = readdirSync(dir, { withFileTypes: true })
-  } catch {
-    return
+  } catch (error) {
+    if (error.code === 'ENOENT') return
+    throw error
   }
   // Manual walk: readdirSync's own recursive mode follows symlinked directories.
   for (const entry of entries) {
@@ -25,7 +27,7 @@ function* walk(dir) {
   }
 }
 
-/** Maps each matching file under the roots to its size in bytes. */
+/** Maps each matching file under the roots to [size in bytes, mtime in ms]. */
 export function takeSnapshot(roots, include, exclude) {
   const snapshot = {}
   for (const root of roots) {
@@ -33,31 +35,49 @@ export function takeSnapshot(roots, include, exclude) {
       const rel = relative(root, full).split(sep).join('/')
       if (include.length > 0 && !include.some(g => matchesGlob(rel, g))) continue
       if (exclude.some(g => matchesGlob(rel, g))) continue
-      snapshot[full] = lstatSync(full).size
+      const { size, mtimeMs } = lstatSync(full)
+      snapshot[full] = [size, mtimeMs]
     }
   }
   return snapshot
 }
 
+/**
+ * Restored files rewritten during the job (for example a refreshed SNAPSHOT) count as downloaded.
+ * Restored files deleted during the job still count as reused: the cache did serve them.
+ */
 export function compareSnapshots(before, after) {
   let restoredBytes = 0
-  for (const size of Object.values(before)) restoredBytes += size
+  let reusedBytes = 0
   const added = []
   let newBytes = 0
-  for (const [file, size] of Object.entries(after)) {
-    if (!(file in before)) {
-      added.push({ file, size })
+  let updatedBytes = 0
+  for (const [file, [size, mtime]] of Object.entries(before)) {
+    restoredBytes += size
+    const now = after[file]
+    if (!now || (now[0] === size && now[1] === mtime)) reusedBytes += size
+  }
+  for (const [file, [size, mtime]] of Object.entries(after)) {
+    const then = before[file]
+    if (!then) {
+      added.push({ file, size, updated: false })
       newBytes += size
+    } else if (then[0] !== size || then[1] !== mtime) {
+      added.push({ file, size, updated: true })
+      updatedBytes += size
     }
   }
   added.sort((a, b) => b.size - a.size)
-  const total = restoredBytes + newBytes
+  const total = reusedBytes + newBytes + updatedBytes
+  const updatedFiles = added.filter(a => a.updated).length
   return {
     restoredFiles: Object.keys(before).length,
     restoredBytes,
-    newFiles: added.length,
+    newFiles: added.length - updatedFiles,
     newBytes,
-    reusedPercent: total === 0 ? 100 : (restoredBytes / total) * 100,
+    updatedFiles,
+    updatedBytes,
+    reusedPercent: total === 0 ? 100 : (reusedBytes / total) * 100,
     added,
   }
 }
@@ -87,14 +107,18 @@ export function renderSummary(label, stats, roots, top = 10) {
     '| --- | ---: | ---: |',
     `| Restored from cache | ${stats.restoredFiles} | ${formatBytes(stats.restoredBytes)} |`,
     `| Added during the job | ${stats.newFiles} | ${formatBytes(stats.newBytes)} |`,
+    ...(stats.updatedFiles > 0
+      ? [`| Updated during the job | ${stats.updatedFiles} | ${formatBytes(stats.updatedBytes)} |`]
+      : []),
     '',
     `Served from cache: **${stats.reusedPercent.toFixed(1)}%** of the bytes.`,
     '',
   ]
   if (stats.added.length > 0) {
-    lines.push('#### Largest files added', '', '| File | Size |', '| --- | ---: |')
-    for (const { file, size } of stats.added.slice(0, top)) {
-      lines.push(`| \`${displayPath(file, roots).replace(/\|/g, '\\|')}\` | ${formatBytes(size)} |`)
+    lines.push('#### Largest files added or updated', '', '| File | Size |', '| --- | ---: |')
+    for (const { file, size, updated } of stats.added.slice(0, top)) {
+      const name = `\`${displayPath(file, roots).replace(/\|/g, '\\|')}\`${updated ? ' (updated)' : ''}`
+      lines.push(`| ${name} | ${formatBytes(size)} |`)
     }
     lines.push('')
     const hidden = stats.added.length - top

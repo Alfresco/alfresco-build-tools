@@ -540,7 +540,10 @@ result, so workflows with many jobs stay quiet.
 
 Globs are relative to each `path`. A file counts as new when it was not there
 after the restore, so files the job writes itself (for example artifacts from
-`mvn install`) count as new too. Use `exclude` to leave them out.
+`mvn install`) count as new too. Use `exclude` to leave them out. A restored
+file whose size or modification time changed during the job, such as a
+refreshed SNAPSHOT, counts as updated: its bytes count as downloaded, not as
+served from cache.
 
 `setup-java-build` already runs it on `~/.m2/repository`. With `actions/setup-*`
 built-in caching, point `path` at the package manager's cache directory, for

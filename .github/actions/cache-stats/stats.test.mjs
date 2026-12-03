@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
@@ -29,6 +29,10 @@ describe('parseList', () => {
     assert.deepEqual(parseList(' a/b \n\n c , d\n'), ['a/b', 'c', 'd'])
     assert.deepEqual(parseList(undefined), [])
   })
+
+  it('keeps commas inside glob braces', () => {
+    assert.deepEqual(parseList('**/*.{jar,pom}, a/{b,c}/**\nd'), ['**/*.{jar,pom}', 'a/{b,c}/**', 'd'])
+  })
 })
 
 describe('expandHome', () => {
@@ -40,13 +44,36 @@ describe('expandHome', () => {
 })
 
 describe('takeSnapshot', () => {
-  it('records the size of every file under the roots', () => {
+  it('records the size and modification time of every file under the roots', () => {
     file('org/a/a.jar', 10)
     file('org/a/a.pom', 3)
+    const jar = join(root, 'org/a/a.jar')
+    const pom = join(root, 'org/a/a.pom')
     assert.deepEqual(takeSnapshot([root], [], []), {
-      [join(root, 'org/a/a.jar')]: 10,
-      [join(root, 'org/a/a.pom')]: 3,
+      [jar]: [10, statSync(jar).mtimeMs],
+      [pom]: [3, statSync(pom).mtimeMs],
     })
+  })
+
+  it('matches brace globs from a comma-separated input', () => {
+    file('org/a/a.jar', 10)
+    file('org/a/a.pom', 3)
+    file('org/a/a.sha1', 1)
+    const include = readInputs({ INPUT_PATH: root, INPUT_INCLUDE: '**/*.{jar,pom}' }, '/h').include
+    assert.deepEqual(Object.keys(takeSnapshot([root], include, [])).sort(), [
+      join(root, 'org/a/a.jar'),
+      join(root, 'org/a/a.pom'),
+    ])
+  })
+
+  it('fails on an unreadable directory instead of skipping it', { skip: process.getuid?.() === 0 }, () => {
+    file('locked/a.jar', 5)
+    chmodSync(join(root, 'locked'), 0)
+    try {
+      assert.throws(() => takeSnapshot([root], [], []), { code: 'EACCES' })
+    } finally {
+      chmodSync(join(root, 'locked'), 0o755)
+    }
   })
 
   it('applies include and exclude globs relative to the root', () => {
@@ -73,25 +100,45 @@ describe('takeSnapshot', () => {
 
 describe('compareSnapshots', () => {
   it('counts files that were not there after the restore as new', () => {
-    const before = { '/c/a.jar': 100, '/c/b.jar': 200 }
-    const after = { '/c/a.jar': 100, '/c/b.jar': 200, '/c/n.jar': 100 }
+    const before = { '/c/a.jar': [100, 1], '/c/b.jar': [200, 1] }
+    const after = { '/c/a.jar': [100, 1], '/c/b.jar': [200, 1], '/c/n.jar': [100, 2] }
     assert.deepEqual(compareSnapshots(before, after), {
       restoredFiles: 2,
       restoredBytes: 300,
       newFiles: 1,
       newBytes: 100,
+      updatedFiles: 0,
+      updatedBytes: 0,
       reusedPercent: 75,
-      added: [{ file: '/c/n.jar', size: 100 }],
+      added: [{ file: '/c/n.jar', size: 100, updated: false }],
     })
   })
+
+  it('counts restored files rewritten during the job as downloaded, not reused', () => {
+    const before = { '/c/a.jar': [100, 1], '/c/s.jar': [100, 1], '/c/t.jar': [100, 1] }
+    const after = { '/c/a.jar': [100, 1], '/c/s.jar': [300, 2], '/c/t.jar': [100, 5] }
+    const stats = compareSnapshots(before, after)
+    assert.equal(stats.updatedFiles, 2)
+    assert.equal(stats.updatedBytes, 400)
+    assert.equal(stats.reusedPercent, 20)
+    assert.deepEqual(stats.added, [
+      { file: '/c/s.jar', size: 300, updated: true },
+      { file: '/c/t.jar', size: 100, updated: true },
+    ])
+  })
+
+  it('still counts restored files deleted during the job as reused', () => {
+    assert.equal(compareSnapshots({ '/c/a.jar': [100, 1] }, {}).reusedPercent, 100)
+  })
+
   it('lists the added files largest first', () => {
-    const after = { '/c/s.pom': 1, '/c/l.jar': 300, '/c/m.jar': 20 }
+    const after = { '/c/s.pom': [1, 1], '/c/l.jar': [300, 1], '/c/m.jar': [20, 1] }
     assert.deepEqual(compareSnapshots({}, after).added.map(a => a.file), ['/c/l.jar', '/c/m.jar', '/c/s.pom'])
   })
 
   it('reports 0% reuse on a cold cache and 100% when nothing was downloaded', () => {
-    assert.equal(compareSnapshots({}, { '/c/a.jar': 5 }).reusedPercent, 0)
-    assert.equal(compareSnapshots({ '/c/a.jar': 5 }, { '/c/a.jar': 5 }).reusedPercent, 100)
+    assert.equal(compareSnapshots({}, { '/c/a.jar': [5, 1] }).reusedPercent, 0)
+    assert.equal(compareSnapshots({ '/c/a.jar': [5, 1] }, { '/c/a.jar': [5, 1] }).reusedPercent, 100)
     assert.equal(compareSnapshots({}, {}).reusedPercent, 100)
   })
 })
@@ -110,8 +157,10 @@ describe('renderSummary', () => {
     restoredBytes: 3 * 1024 ** 2,
     newFiles: 1,
     newBytes: 1024 ** 2,
+    updatedFiles: 0,
+    updatedBytes: 0,
     reusedPercent: 75,
-    added: [{ file: '/home/u/.m2/repository/org/a/1.0/a-1.0.jar', size: 1024 ** 2 }],
+    added: [{ file: '/home/u/.m2/repository/org/a/1.0/a-1.0.jar', size: 1024 ** 2, updated: false }],
   }
 
   it('renders a markdown table with the reuse ratio', () => {
@@ -125,6 +174,17 @@ describe('renderSummary', () => {
   it('lists the largest added files relative to their root', () => {
     const md = renderSummary('maven', stats, ['/home/u/.m2/repository'])
     assert.match(md, /\| `org\/a\/1\.0\/a-1\.0\.jar` \| 1\.0 MiB \|/)
+  })
+
+  it('shows files rewritten during the job and marks them in the list', () => {
+    const md = renderSummary('maven', {
+      ...stats,
+      updatedFiles: 1,
+      updatedBytes: 2048,
+      added: [...stats.added, { file: '/home/u/.m2/repository/org/b/b-SNAPSHOT.jar', size: 2048, updated: true }],
+    }, ['/home/u/.m2/repository'])
+    assert.match(md, /\| Updated during the job \| 1 \| 2\.0 KiB \|/)
+    assert.match(md, /\| `org\/b\/b-SNAPSHOT\.jar` \(updated\) \| 2\.0 KiB \|/)
   })
 
   it('caps the list and says how many files it left out', () => {
