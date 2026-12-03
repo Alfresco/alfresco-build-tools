@@ -27,7 +27,7 @@ function* walk(dir) {
   }
 }
 
-/** Maps each matching file under the roots to [size in bytes, mtime in ms]. */
+/** Maps each matching file under the roots to its size in bytes. */
 export function takeSnapshot(roots, include, exclude) {
   const snapshot = {}
   for (const root of roots) {
@@ -35,49 +35,35 @@ export function takeSnapshot(roots, include, exclude) {
       const rel = relative(root, full).split(sep).join('/')
       if (include.length > 0 && !include.some(g => matchesGlob(rel, g))) continue
       if (exclude.some(g => matchesGlob(rel, g))) continue
-      const { size, mtimeMs } = lstatSync(full)
-      snapshot[full] = [size, mtimeMs]
+      snapshot[full] = lstatSync(full).size
     }
   }
   return snapshot
 }
 
 /**
- * Restored files rewritten during the job (for example a refreshed SNAPSHOT) count as downloaded.
- * Restored files deleted during the job still count as reused: the cache did serve them.
+ * Compares paths only: a restored file rewritten during the job counts as reused, since size and
+ * mtime can't tell a re-download from a local `mvn install` of the same path.
  */
 export function compareSnapshots(before, after) {
   let restoredBytes = 0
-  let reusedBytes = 0
+  for (const size of Object.values(before)) restoredBytes += size
   const added = []
   let newBytes = 0
-  let updatedBytes = 0
-  for (const [file, [size, mtime]] of Object.entries(before)) {
-    restoredBytes += size
-    const now = after[file]
-    if (!now || (now[0] === size && now[1] === mtime)) reusedBytes += size
-  }
-  for (const [file, [size, mtime]] of Object.entries(after)) {
-    const then = before[file]
-    if (!then) {
-      added.push({ file, size, updated: false })
+  for (const [file, size] of Object.entries(after)) {
+    if (!(file in before)) {
+      added.push({ file, size })
       newBytes += size
-    } else if (then[0] !== size || then[1] !== mtime) {
-      added.push({ file, size, updated: true })
-      updatedBytes += size
     }
   }
   added.sort((a, b) => b.size - a.size)
-  const total = reusedBytes + newBytes + updatedBytes
-  const updatedFiles = added.filter(a => a.updated).length
+  const total = restoredBytes + newBytes
   return {
     restoredFiles: Object.keys(before).length,
     restoredBytes,
-    newFiles: added.length - updatedFiles,
+    newFiles: added.length,
     newBytes,
-    updatedFiles,
-    updatedBytes,
-    reusedPercent: total === 0 ? 100 : (reusedBytes / total) * 100,
+    reusedPercent: total === 0 ? 100 : (restoredBytes / total) * 100,
     added,
   }
 }
@@ -107,18 +93,14 @@ export function renderSummary(label, stats, roots, top = 10) {
     '| --- | ---: | ---: |',
     `| Restored from cache | ${stats.restoredFiles} | ${formatBytes(stats.restoredBytes)} |`,
     `| Added during the job | ${stats.newFiles} | ${formatBytes(stats.newBytes)} |`,
-    ...(stats.updatedFiles > 0
-      ? [`| Updated during the job | ${stats.updatedFiles} | ${formatBytes(stats.updatedBytes)} |`]
-      : []),
     '',
     `Served from cache: **${stats.reusedPercent.toFixed(1)}%** of the bytes.`,
     '',
   ]
   if (stats.added.length > 0) {
-    lines.push('#### Largest files added or updated', '', '| File | Size |', '| --- | ---: |')
-    for (const { file, size, updated } of stats.added.slice(0, top)) {
-      const name = `\`${displayPath(file, roots).replace(/\|/g, '\\|')}\`${updated ? ' (updated)' : ''}`
-      lines.push(`| ${name} | ${formatBytes(size)} |`)
+    lines.push('#### Largest files added', '', '| File | Size |', '| --- | ---: |')
+    for (const { file, size } of stats.added.slice(0, top)) {
+      lines.push(`| \`${displayPath(file, roots).replace(/\|/g, '\\|')}\` | ${formatBytes(size)} |`)
     }
     lines.push('')
     const hidden = stats.added.length - top
