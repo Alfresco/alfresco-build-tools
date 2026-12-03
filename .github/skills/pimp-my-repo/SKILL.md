@@ -20,6 +20,7 @@ already configured correctly; merge rather than overwrite.
 6. **Secrets & permissions** — least-privilege secret scoping and workflow permissions.
 7. **Step names** — every workflow step has a short `name:`.
 8. **`if:` conditions** — no redundant `${{ }}` wrapper around `if:` expressions.
+9. **Runner size** — light jobs run on `ubuntu-slim` instead of `ubuntu-latest`.
 
 ## 1. Dependabot config
 
@@ -401,3 +402,13 @@ if: github.event_name == 'push' && inputs.publish
   `if: ${{ a }} && ${{ b }}`. GitHub treats the result as a non-empty string, so it is
   always true. Rewrite it as one expression: `if: a && b`.
 - Leave `${{ }}` alone everywhere else (`with:`, `env:`, `run:`, …), where it is required.
+
+## 9. Runner size in workflows
+
+Check each job's `runs-on:` and move light jobs from `ubuntu-latest` to `ubuntu-slim`.
+
+- **Use `ubuntu-slim`** for light jobs: linting, labeling, short scripts, API calls.
+- **Keep `ubuntu-latest`** for jobs that need Docker, run heavy builds or tests, or rely
+  on tools missing from the slim image.
+- When unsure whether a job's tools are present, keep `ubuntu-latest` and list the job
+  for the user to try on `ubuntu-slim` instead of switching it blindly.
