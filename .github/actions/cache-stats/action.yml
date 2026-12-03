@@ -20,5 +20,5 @@ inputs:
     required: false
 runs:
   using: node24
-  main: dist/main.js
-  post: dist/post.js
+  main: main.mjs
+  post: post.mjs

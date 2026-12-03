@@ -65,7 +65,6 @@ updates:
 
   - package-ecosystem: "npm"
     directories:
-      - "/.github/actions/cache-stats"
       - "/.github/actions/dispatch-resume-workflow"
       - "/.github/actions/release-notes-aggregator"
     schedule:

@@ -1,12 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { compareSnapshots, expandHome, formatBytes, parseList, renderSummary, takeSnapshot } from './stats'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, it } from 'node:test'
+import {
+  compareSnapshots, escapeCommand, expandHome, formatBytes, parseList, renderSummary, takeSnapshot,
+} from './stats.mjs'
 
-let root: string
+let root
 
-function file(rel: string, size: number): void {
+function file(rel, size) {
   const full = join(root, rel)
   mkdirSync(join(full, '..'), { recursive: true })
   writeFileSync(full, 'x'.repeat(size))
@@ -22,15 +25,16 @@ afterEach(() => {
 
 describe('parseList', () => {
   it('splits lines and commas, trimming blanks', () => {
-    expect(parseList(' a/b \n\n c , d\n')).toEqual(['a/b', 'c', 'd'])
+    assert.deepEqual(parseList(' a/b \n\n c , d\n'), ['a/b', 'c', 'd'])
+    assert.deepEqual(parseList(undefined), [])
   })
 })
 
 describe('expandHome', () => {
   it('expands a leading tilde only', () => {
-    expect(expandHome('~/.m2/repository', '/home/u')).toBe('/home/u/.m2/repository')
-    expect(expandHome('~', '/home/u')).toBe('/home/u')
-    expect(expandHome('/opt/~cache', '/home/u')).toBe('/opt/~cache')
+    assert.equal(expandHome('~/.m2/repository', '/home/u'), '/home/u/.m2/repository')
+    assert.equal(expandHome('~', '/home/u'), '/home/u')
+    assert.equal(expandHome('/opt/~cache', '/home/u'), '/opt/~cache')
   })
 })
 
@@ -38,7 +42,7 @@ describe('takeSnapshot', () => {
   it('records the size of every file under the roots', () => {
     file('org/a/a.jar', 10)
     file('org/a/a.pom', 3)
-    expect(takeSnapshot([root], [], [])).toEqual({
+    assert.deepEqual(takeSnapshot([root], [], []), {
       [join(root, 'org/a/a.jar')]: 10,
       [join(root, 'org/a/a.pom')]: 3,
     })
@@ -49,20 +53,20 @@ describe('takeSnapshot', () => {
     file('org/a/a.pom', 3)
     file('org/a/_remote.repositories', 1)
     file('com/own/own.jar', 7)
-    expect(Object.keys(takeSnapshot([root], ['**/*.jar', '**/*.pom'], ['com/own/**'])).sort()).toEqual([
+    assert.deepEqual(Object.keys(takeSnapshot([root], ['**/*.jar', '**/*.pom'], ['com/own/**'])).sort(), [
       join(root, 'org/a/a.jar'),
       join(root, 'org/a/a.pom'),
     ])
   })
 
   it('treats a missing root as empty', () => {
-    expect(takeSnapshot([join(root, 'missing')], [], [])).toEqual({})
+    assert.deepEqual(takeSnapshot([join(root, 'missing')], [], []), {})
   })
 
   it('does not follow symlinks', () => {
     file('real/a.jar', 5)
     symlinkSync(join(root, 'real'), join(root, 'link'))
-    expect(Object.keys(takeSnapshot([root], [], []))).toEqual([join(root, 'real/a.jar')])
+    assert.deepEqual(Object.keys(takeSnapshot([root], [], [])), [join(root, 'real/a.jar')])
   })
 })
 
@@ -70,7 +74,7 @@ describe('compareSnapshots', () => {
   it('counts files that were not there after the restore as new', () => {
     const before = { '/c/a.jar': 100, '/c/b.jar': 200 }
     const after = { '/c/a.jar': 100, '/c/b.jar': 200, '/c/n.jar': 100 }
-    expect(compareSnapshots(before, after)).toEqual({
+    assert.deepEqual(compareSnapshots(before, after), {
       restoredFiles: 2,
       restoredBytes: 300,
       newFiles: 1,
@@ -80,17 +84,17 @@ describe('compareSnapshots', () => {
   })
 
   it('reports 0% reuse on a cold cache and 100% when nothing was downloaded', () => {
-    expect(compareSnapshots({}, { '/c/a.jar': 5 }).reusedPercent).toBe(0)
-    expect(compareSnapshots({ '/c/a.jar': 5 }, { '/c/a.jar': 5 }).reusedPercent).toBe(100)
-    expect(compareSnapshots({}, {}).reusedPercent).toBe(100)
+    assert.equal(compareSnapshots({}, { '/c/a.jar': 5 }).reusedPercent, 0)
+    assert.equal(compareSnapshots({ '/c/a.jar': 5 }, { '/c/a.jar': 5 }).reusedPercent, 100)
+    assert.equal(compareSnapshots({}, {}).reusedPercent, 100)
   })
 })
 
 describe('formatBytes', () => {
   it('uses binary units with one decimal', () => {
-    expect(formatBytes(512)).toBe('512 B')
-    expect(formatBytes(1536)).toBe('1.5 KiB')
-    expect(formatBytes(5 * 1024 ** 3)).toBe('5.0 GiB')
+    assert.equal(formatBytes(512), '512 B')
+    assert.equal(formatBytes(1536), '1.5 KiB')
+    assert.equal(formatBytes(5 * 1024 ** 3), '5.0 GiB')
   })
 })
 
@@ -99,9 +103,16 @@ describe('renderSummary', () => {
     const md = renderSummary('maven', {
       restoredFiles: 2, restoredBytes: 3 * 1024 ** 2, newFiles: 1, newBytes: 1024 ** 2, reusedPercent: 75,
     })
-    expect(md).toContain('### Cache stats: maven')
-    expect(md).toContain('| Restored from cache | 2 | 3.0 MiB |')
-    expect(md).toContain('| Added during the job | 1 | 1.0 MiB |')
-    expect(md).toContain('**75.0%**')
+    assert.match(md, /### Cache stats: maven/)
+    assert.match(md, /\| Restored from cache \| 2 \| 3\.0 MiB \|/)
+    assert.match(md, /\| Added during the job \| 1 \| 1\.0 MiB \|/)
+    assert.match(md, /\*\*75\.0%\*\*/)
+  })
+})
+
+describe('escapeCommand', () => {
+  it('escapes workflow command data and properties', () => {
+    assert.equal(escapeCommand('75% done\nok'), '75%25 done%0Aok')
+    assert.equal(escapeCommand('a: b, c', true), 'a%3A b%2C c')
   })
 })
