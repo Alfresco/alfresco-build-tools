@@ -27,13 +27,16 @@ action can be added to the docs.
 ## 2. Pin it
 
 - A third-party action: pin the commit SHA of its latest release, with the tag
-  as a comment: `uses: owner/repo@<sha> # vX.Y.Z`. Look the release up instead
-  of copying the version from a docs example:
+  as a comment: `uses: owner/repo@<sha> # vX.Y.Z`. Look both up every time.
+  Never copy the SHA or the tag from a docs example, which may be older:
 
   ```bash
   tag=$(gh api repos/<owner>/<repo>/releases/latest --jq .tag_name)
   gh api repos/<owner>/<repo>/commits/"$tag" --jq .sha
   ```
+
+  If the action publishes no releases, take its newest version tag from
+  `gh api repos/<owner>/<repo>/tags` instead.
 
 - An `Alfresco/alfresco-build-tools` action: pin the latest release tag,
   `@vX.Y.Z`, from
