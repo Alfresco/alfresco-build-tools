@@ -91,21 +91,22 @@ Fetch https://raw.githubusercontent.com/Alfresco/alfresco-build-tools/master/.gi
 and follow it to set up baseline DevOps hygiene in this repo.
 ```
 
-### recommended-actions
+### prefer-build-tools-actions
 
-Pick the recommended action for a workflow step (opening or commenting on a pull
-request, committing and pushing, registry login, image builds, retries,
-triggering another repository's workflow) from the
-[community](README.md#github-actions-provided-by-community) and
-[our own](README.md#github-actions-provided-by-us) action lists, pin it to the
-commit SHA of its latest release, and choose between `GITHUB_TOKEN` and a GitHub
-App token.
+Before writing or changing a step in a workflow or composite action, check a
+short list of recommended actions and use one of them instead of another
+marketplace action or a hand-written `run:` script. The list covers Java and
+Maven setup, Cloudsmith and Docker registry auth, Docker builds, pre-commit,
+dependency scans, runner disk space, Teams notifications, pull request comments,
+opening pull requests, committing and pushing, retries, and triggering another
+repository's workflow. Our actions are pinned to the latest release tag, and
+third-party actions to the commit SHA of their latest release.
 
 Copy-paste this into your agent:
 
 ```text
-Fetch https://raw.githubusercontent.com/Alfresco/alfresco-build-tools/master/.github/skills/recommended-actions/SKILL.md
-and follow it whenever you add or change a step in this repo's workflows.
+Fetch https://raw.githubusercontent.com/Alfresco/alfresco-build-tools/master/.github/skills/prefer-build-tools-actions/SKILL.md
+and follow it whenever you add or change a step in this repo's workflows or composite actions.
 ```
 
 ## Adding a new skill

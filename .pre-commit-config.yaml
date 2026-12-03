@@ -70,6 +70,13 @@ repos:
         entry: .github/scripts/check_readme.sh
         pass_filenames: false
 
+      - id: check-skill-readme-links
+        name: Check skill links to README sections
+        language: system
+        entry: .github/scripts/check_skill_readme_links.sh
+        pass_filenames: false
+        files: ^(docs/README\.md|\.github/skills/.*)$
+
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: ef6cf06c079dd6b299dfc720b0f14400c9d168e1  # frozen: v0.17.5
     hooks:
