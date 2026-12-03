@@ -109,18 +109,21 @@ export function renderSummary(label, stats, roots, top = 10) {
   return lines.join('\n')
 }
 
-export function shouldReport(stats, reportBelow) {
-  return stats.reusedPercent < reportBelow
+export function shouldReport(stats, reportAbove) {
+  return stats.newBytes > reportAbove
 }
 
-function parseReportBelow(input) {
+const UNITS = { '': 1, b: 1, kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3 }
+
+function parseReportAbove(input) {
   const raw = (input ?? '').trim()
-  if (raw === '') return 95
-  const value = Number(raw)
-  if (!Number.isFinite(value) || value < 0 || value > 100) {
-    throw new Error(`report-below must be a percentage between 0 and 100, got '${raw}'`)
+  if (raw === '') return 50 * UNITS.mib
+  const match = /^(\d+(?:\.\d+)?)\s*([a-z]*)$/i.exec(raw)
+  const unit = match?.[2].toLowerCase()
+  if (!match || !(unit in UNITS)) {
+    throw new Error(`report-above must be a size such as 50MiB (units B, KiB, MiB, GiB), got '${raw}'`)
   }
-  return value
+  return Math.round(Number(match[1]) * UNITS[unit])
 }
 
 export function escapeCommand(value, property = false) {
@@ -135,6 +138,6 @@ export function readInputs(env, home) {
     exclude: parseList(env.INPUT_EXCLUDE),
     label: (env.INPUT_LABEL ?? '').trim() || 'cache',
     // The runner keeps the hyphen when it maps the input name to INPUT_*.
-    reportBelow: parseReportBelow(env['INPUT_REPORT-BELOW']),
+    reportAbove: parseReportAbove(env['INPUT_REPORT-ABOVE']),
   }
 }

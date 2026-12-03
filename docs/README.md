@@ -518,10 +518,10 @@ The `command` input supports any shell command string.
 Measures how well a dependency cache works: how much of what the job ended up
 with was restored from the cache, and how much the job still had to download.
 Run it right after the cache is restored. At the end of the job it compares the
-files under `path` with the ones recorded at the start. When the share of bytes
-served from cache is below `report-below`, it writes a notice and a job summary
-that lists the largest files added during the job. Otherwise it only logs the
-result, so workflows with many jobs stay quiet.
+files under `path` with the ones recorded at the start. When the job added more
+than `report-above` bytes, it writes a notice and a job summary that lists the
+largest files added during the job. Otherwise it only logs the result, so
+workflows with many jobs stay quiet.
 
 ```yaml
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -534,8 +534,8 @@ result, so workflows with many jobs stay quiet.
           include: "" # optional, globs of files to count, default all files
           exclude: "" # optional, globs of files to ignore
           label: npm # optional, default: cache
-          # optional, default: 95, use 100 to report every job that added files
-          report-below: 95
+          # optional, default: 50MiB, use 0 to report every job that added files
+          report-above: 50MiB
 ```
 
 Globs are relative to each `path`. A file counts as new when it was not there

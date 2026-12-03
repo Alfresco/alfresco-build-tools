@@ -171,27 +171,37 @@ describe('renderSummary', () => {
 })
 
 describe('shouldReport', () => {
-  it('reports only when reuse is below the threshold', () => {
-    assert.equal(shouldReport({ reusedPercent: 84.6 }, 95), true)
-    assert.equal(shouldReport({ reusedPercent: 99.9 }, 95), false)
-    assert.equal(shouldReport({ reusedPercent: 95 }, 95), false)
-    assert.equal(shouldReport({ reusedPercent: 99.9 }, 100), true)
+  it('reports only when the job added more bytes than the threshold', () => {
+    const mib = 1024 ** 2
+    assert.equal(shouldReport({ newBytes: 400 * mib }, 50 * mib), true)
+    assert.equal(shouldReport({ newBytes: 2 * mib }, 50 * mib), false)
+    assert.equal(shouldReport({ newBytes: 50 * mib }, 50 * mib), false)
+    assert.equal(shouldReport({ newBytes: 1 }, 0), true)
+    assert.equal(shouldReport({ newBytes: 0 }, 0), false)
   })
 })
 
 describe('readInputs', () => {
-  it('defaults report-below to 95', () => {
-    assert.equal(readInputs({ INPUT_PATH: '/c' }, '/h').reportBelow, 95)
-    assert.equal(readInputs({ INPUT_PATH: '/c', 'INPUT_REPORT-BELOW': ' ' }, '/h').reportBelow, 95)
+  const read = value => readInputs({ INPUT_PATH: '/c', 'INPUT_REPORT-ABOVE': value }, '/h').reportAbove
+
+  it('defaults report-above to 50 MiB', () => {
+    assert.equal(readInputs({ INPUT_PATH: '/c' }, '/h').reportAbove, 50 * 1024 ** 2)
+    assert.equal(read(' '), 50 * 1024 ** 2)
   })
 
-  it('reads report-below as a percentage', () => {
-    assert.equal(readInputs({ INPUT_PATH: '/c', 'INPUT_REPORT-BELOW': '100' }, '/h').reportBelow, 100)
+  it('reads report-above as a size with an optional binary unit', () => {
+    assert.equal(read('0'), 0)
+    assert.equal(read('512'), 512)
+    assert.equal(read('512B'), 512)
+    assert.equal(read('1.5 KiB'), 1536)
+    assert.equal(read('100MiB'), 100 * 1024 ** 2)
+    assert.equal(read('2gib'), 2 * 1024 ** 3)
   })
 
-  it('rejects a report-below outside 0-100', () => {
-    assert.throws(() => readInputs({ INPUT_PATH: '/c', 'INPUT_REPORT-BELOW': 'abc' }, '/h'), /report-below/)
-    assert.throws(() => readInputs({ INPUT_PATH: '/c', 'INPUT_REPORT-BELOW': '101' }, '/h'), /report-below/)
+  it('rejects a report-above that is not a size', () => {
+    assert.throws(() => read('abc'), /report-above/)
+    assert.throws(() => read('-1MiB'), /report-above/)
+    assert.throws(() => read('50MB'), /report-above/)
   })
 })
 
