@@ -1,0 +1,25 @@
+name: "EKS next minor version"
+description: "Find the next EKS minor version after the current one, if AWS offers it, and when the current one leaves standard support"
+
+inputs:
+  current-version:
+    description: "The current EKS minor version, e.g. 1.35"
+    required: true
+
+outputs:
+  next-version:
+    description: "The next EKS minor version, empty while AWS doesn't offer it"
+    value: ${{ steps.next.outputs.next-version }}
+  current-end-of-standard-support:
+    description: "End of standard support date of the current version (YYYY-MM-DD), empty if AWS returns none"
+    value: ${{ steps.next.outputs.current-end-of-standard-support }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find the next EKS minor version
+      id: next
+      env:
+        CURRENT_VERSION: ${{ inputs.current-version }}
+      run: "${{ github.action_path }}/eks-next-minor-version.sh"
+      shell: bash

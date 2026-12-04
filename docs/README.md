@@ -50,6 +50,7 @@ Here follows the list of GitHub Actions topics available in the current document
   - [dispatch-resume-workflow](#dispatch-resume-workflow)
   - [docker-dump-containers-logs](#docker-dump-containers-logs)
   - [docker-scan-image-dirs](#docker-scan-image-dirs)
+  - [eks-next-minor-version](#eks-next-minor-version)
   - [enforce-pr-conventions](#enforce-pr-conventions)
   - [env-load-from-yaml](#env-load-from-yaml)
   - [flux-operator-bootstrap](#flux-operator-bootstrap)
@@ -723,6 +724,24 @@ Scan the directories were the Dockerfiles are to feed the scanner.
 
 ```yaml
       - uses: Alfresco/alfresco-build-tools/.github/actions/docker-scan-image-dirs@v19.20.0
+```
+
+### eks-next-minor-version
+
+Finds the next EKS minor version after the current one, when AWS offers it, and
+the date the current version leaves standard support. It never returns a later
+minor, since EKS clusters upgrade one minor at a time. Use it in a scheduled
+job that opens an upgrade PR once the next version is available. It calls
+`aws eks describe-cluster-versions`, so configure AWS credentials first.
+
+```yaml
+      - uses: Alfresco/alfresco-build-tools/.github/actions/eks-next-minor-version@v19.20.0
+        id: eks
+        with:
+          current-version: "1.35"
+      # next-version is empty while AWS doesn't offer it yet
+      - if: steps.eks.outputs.next-version != ''
+        run: echo "Upgrade to ${{ steps.eks.outputs.next-version }} before ${{ steps.eks.outputs.current-end-of-standard-support }}"
 ```
 
 ### enforce-pr-conventions
