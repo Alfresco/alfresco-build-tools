@@ -12,6 +12,8 @@ PROJECT_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]+$")
 # Jira labels can't contain spaces; quotes and backslashes are rejected too since labels go into JQL.
 LABEL_PATTERN = re.compile(r'^[^\s"\\]+$')
 INPUT_FIELDS = ("project", "issuetype", "summary", "description", "labels")
+MATCH_FIELDS = ("summary", "labels")
+SEARCH_PAGE_SIZE = 100
 SEARCHABLE_TIMEOUT_SECONDS = 60
 SEARCHABLE_POLL_SECONDS = 3
 
@@ -66,24 +68,75 @@ def parse_extra_fields(raw: Optional[str]) -> Dict[str, Any]:
     return fields
 
 
-def find_issue(jira: Jira, project_key: str, label: str, open_only: bool = False) -> Optional[str]:
-    jql = f'project = "{project_key}" AND labels = "{label}"'
+def parse_match_on(raw: Optional[str]) -> List[str]:
+    fields: List[str] = []
+
+    for field in (raw or "").split(","):
+        field = field.strip()
+        if not field:
+            continue
+        if field not in MATCH_FIELDS:
+            fail(f"jira-match-on only takes {', '.join(MATCH_FIELDS)}, got {field!r}")
+        if field not in fields:
+            fields.append(field)
+
+    return fields
+
+
+def escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+# Jira's text search splits "1.36" or "2027-03-27" differently from a regex, so the summary is searched as typed.
+def jql_summary_phrase(summary: str) -> str:
+    return escape(f'"{escape(summary)}"')
+
+
+def build_jql(project_key: str, match_on: List[str], summary: str, labels: List[str], open_only: bool) -> str:
+    clauses = [f'project = "{project_key}"']
+    if "labels" in match_on:
+        clauses += [f'labels = "{label}"' for label in labels]
+    if "summary" in match_on:
+        clauses.append(f'summary ~ "{jql_summary_phrase(summary)}"')
     if open_only:
-        jql += " AND statusCategory != Done"
-    jql += " ORDER BY created DESC"
-    issues = jira.enhanced_jql(jql, fields="key", limit=1).get("issues", [])
+        clauses.append("statusCategory != Done")
 
-    return issues[0]["key"] if issues else None
+    return " AND ".join(clauses) + " ORDER BY created DESC"
 
 
-def wait_until_searchable(jira: Jira, project_key: str, label: str, open_only: bool) -> bool:
+def find_matches(jira: Jira, jql: str, match_on: List[str], summary: str) -> List[str]:
+    result = jira.enhanced_jql(jql, fields="summary", limit=SEARCH_PAGE_SIZE)
+    if not result.get("isLast", True):
+        fail(f"More than {SEARCH_PAGE_SIZE} issues to compare, add fields to jira-match-on to narrow the search")
+
+    issues = result.get("issues", [])
+    if "summary" in match_on:
+        issues = [issue for issue in issues if issue["fields"]["summary"] == summary]
+
+    return [issue["key"] for issue in issues]
+
+
+def find_issue(jira: Jira, jql: str, match_on: List[str], summary: str) -> Optional[str]:
+    keys = find_matches(jira, jql, match_on, summary)
+    if len(keys) > 1:
+        fail(f"Several issues match ({', '.join(keys)}), so none is returned")
+
+    return keys[0] if keys else None
+
+
+def wait_until_searchable(jira: Jira, jql: str, match_on: List[str], summary: str, issue_key: str) -> bool:
     """Jira's search index lags behind issue creation; waiting lets the next run find the new issue."""
     deadline = time.monotonic() + SEARCHABLE_TIMEOUT_SECONDS
-    while find_issue(jira, project_key, label, open_only) is None:
+    while True:
+        keys = find_matches(jira, jql, match_on, summary)
+        others = [key for key in keys if key != issue_key]
+        if others:
+            fail(f"Created {issue_key}, but {', '.join(others)} also matches, likely from a run at the same time")
+        if issue_key in keys:
+            return True
         if time.monotonic() >= deadline:
             return False
         time.sleep(SEARCHABLE_POLL_SECONDS)
-    return True
 
 
 def build_fields(
@@ -132,8 +185,8 @@ def main() -> None:
     issue_type = get_optional_env("JIRA_ISSUE_TYPE") or "Task"
     description = get_optional_env("JIRA_DESCRIPTION")
     labels = parse_labels(os.getenv("JIRA_LABELS"))
-    match_labels = parse_labels(os.getenv("JIRA_MATCH_LABEL"))
-    open_only_raw = get_optional_env("JIRA_MATCH_OPEN_ONLY") or "false"
+    match_on = parse_match_on(os.getenv("JIRA_MATCH_ON"))
+    open_only_raw = get_optional_env("JIRA_OPEN_ONLY") or "false"
     extra_fields = parse_extra_fields(os.getenv("JIRA_EXTRA_FIELDS"))
 
     if not PROJECT_KEY_PATTERN.match(project_key):
@@ -141,27 +194,27 @@ def main() -> None:
     if "\n" in summary or "\r" in summary:
         fail("jira-summary must be a single line")
     if open_only_raw not in ("true", "false"):
-        fail(f"jira-match-open-only must be true or false, got {open_only_raw!r}")
+        fail(f"jira-open-only must be true or false, got {open_only_raw!r}")
     open_only = open_only_raw == "true"
-    if len(match_labels) > 1:
-        fail("jira-match-label takes a single label")
-    match_label = match_labels[0] if match_labels else None
-    if match_label and match_label not in labels:
-        labels.append(match_label)
+    if "labels" in match_on and not labels:
+        fail("jira-match-on includes labels, but jira-labels is empty")
+    if "summary" in match_on and not re.search(r"\w", summary):
+        fail("jira-match-on includes summary, but jira-summary has no words to search for")
 
     fields = build_fields(project_key, issue_type, summary, description, labels, extra_fields)
+    jql = build_jql(project_key, match_on, summary, labels, open_only) if match_on else None
     jira = Jira(url=jira_url, username=jira_user, password=jira_token, cloud=True)
 
     try:
-        issue_key = find_issue(jira, project_key, match_label, open_only) if match_label else None
+        issue_key = find_issue(jira, jql, match_on, summary) if jql else None
         created = issue_key is None
         if created:
             issue_key = jira.issue_create(fields)["key"]
             print(f"Created {issue_key}: {summary}")
-            if match_label and not wait_until_searchable(jira, project_key, match_label, open_only):
+            if jql and not wait_until_searchable(jira, jql, match_on, summary, issue_key):
                 print(f"Warning: {issue_key} is not searchable yet, a run started now could create a duplicate")
         else:
-            print(f"{issue_key} already has the label {match_label}, not creating another issue")
+            print(f"{issue_key} matches on {', '.join(match_on)}, not creating another issue")
     except HTTPError as e:
         print("HTTP error occurred.", file=sys.stderr)
         print(str(e), file=sys.stderr)

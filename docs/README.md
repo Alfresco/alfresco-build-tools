@@ -1749,14 +1749,17 @@ top of self-hosted runners coming with vanilla ubuntu images or the latest arm64
 
 ### jira-get-or-create-issue
 
-Create a JIRA cloud issue, or return the existing one when an issue in the
-project already has `jira-match-label`, so reruns don't open duplicates. The
-match label is added to the labels of a created issue. Done issues count as
-matches unless `jira-match-open-only` is `true`, and the newest match is
-returned. After creating an issue, the action waits up to a minute until Jira
-search finds it, so the next run reuses it. Jobs running at the same time can
-still both create one, so give them a `concurrency` group keyed on the label.
-Use `jira-extra-fields` for custom fields or components, as a JSON object.
+Create a JIRA cloud issue, or return the existing one when `jira-match-on` is
+set, so reruns don't open duplicates. `jira-match-on` lists the fields an
+existing issue must match: `summary` (the exact text of `jira-summary`) and
+`labels` (all of `jira-labels`). Labels are an exact match, while summary
+relies on Jira's text search to find candidates first, so prefer labels when
+you can. The action fails, listing the keys, when several issues match. Done
+issues count unless `jira-open-only` is `true`. After creating an issue, the
+action waits up to a minute until Jira search finds it, so the next run reuses
+it. Jobs running at the same time could both create one, so give them a
+`concurrency` group. Use `jira-extra-fields` for custom fields or components,
+as a JSON object.
 
 ```yaml
     concurrency:
@@ -1773,9 +1776,9 @@ Use `jira-extra-fields` for custom fields or components, as a JSON object.
           jira-summary: "Upgrade to 1.2.3"
           jira-issue-type: "Task"  # optional, default: Task
           jira-description: "Details"  # optional
-          jira-labels: "upgrade"  # optional
-          jira-match-label: "upgrade-1.2.3"  # optional
-          jira-match-open-only: "false"  # optional, default: false
+          jira-labels: "upgrade,upgrade-1.2.3"  # optional
+          jira-match-on: "labels"  # optional: summary and/or labels
+          jira-open-only: "false"  # optional, default: false
           # optional
           jira-extra-fields: '{"components": [{"name": "Repository"}]}'
 

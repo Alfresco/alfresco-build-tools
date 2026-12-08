@@ -27,11 +27,11 @@ inputs:
   jira-labels:
     description: "Optional comma-separated labels to set on the created issue"
     required: false
-  jira-match-label:
-    description: "Optional label: when an issue in the project already has it, return that issue instead of creating one. It is added to the labels of a created issue."
+  jira-match-on:
+    description: "Optional comma-separated fields to find an existing issue with instead of creating one: summary (exact text) and labels (all of jira-labels). Fails if several issues match."
     required: false
-  jira-match-open-only:
-    description: "Only reuse an issue with jira-match-label that isn't done"
+  jira-open-only:
+    description: "Leave issues that are done out of the jira-match-on search"
     required: false
     default: "false"
   jira-extra-fields:
@@ -74,7 +74,7 @@ runs:
         JIRA_ISSUE_TYPE: ${{ inputs.jira-issue-type }}
         JIRA_DESCRIPTION: ${{ inputs.jira-description }}
         JIRA_LABELS: ${{ inputs.jira-labels }}
-        JIRA_MATCH_LABEL: ${{ inputs.jira-match-label }}
-        JIRA_MATCH_OPEN_ONLY: ${{ inputs.jira-match-open-only }}
+        JIRA_MATCH_ON: ${{ inputs.jira-match-on }}
+        JIRA_OPEN_ONLY: ${{ inputs.jira-open-only }}
         JIRA_EXTRA_FIELDS: ${{ inputs.jira-extra-fields }}
       run: python action.py

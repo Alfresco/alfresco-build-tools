@@ -33,8 +33,8 @@ def run_action_main(action_module, jira_env, tmp_path, monkeypatch, **inputs) ->
         "JIRA_ISSUE_TYPE",
         "JIRA_DESCRIPTION",
         "JIRA_LABELS",
-        "JIRA_MATCH_LABEL",
-        "JIRA_MATCH_OPEN_ONLY",
+        "JIRA_MATCH_ON",
+        "JIRA_OPEN_ONLY",
         "JIRA_EXTRA_FIELDS",
     ):
         monkeypatch.delenv(name, raising=False)
@@ -72,22 +72,24 @@ def created_issue_keys(jira_env):
 
 
 @pytest.mark.integration
-def test_find_issue_returns_none_for_unused_label(jira_env, unique_label, action_module):
+def test_generated_jql_runs_and_finds_nothing_for_unused_values(jira_env, unique_label, action_module):
     from atlassian import Jira
 
     jira = Jira(url=jira_env["jira_url"], username=jira_env["jira_user"], password=jira_env["jira_token"], cloud=True)
+    summary = f'Unused "summary" (for {unique_label}) [test]'
+    jql = action_module.build_jql(JIRA_PROJECT_KEY, ["summary", "labels"], summary, [unique_label], True)
 
-    assert action_module.find_issue(jira, JIRA_PROJECT_KEY, unique_label) is None
+    assert action_module.find_issue(jira, jql, ["summary", "labels"], summary) is None
 
 
 @pytest.mark.integration_pollution
-def test_creates_then_reuses_issue_with_match_label(
+def test_creates_then_reuses_issue_matching_summary_and_labels(
     jira_env, unique_label, created_issue_keys, tmp_path, monkeypatch, action_module
 ):
     inputs = {
-        "JIRA_SUMMARY": f"alfresco-build-tools jira-get-or-create-issue test {unique_label}",
-        "JIRA_LABELS": "build-tools-test",
-        "JIRA_MATCH_LABEL": unique_label,
+        "JIRA_SUMMARY": f"jira-get-or-create-issue test 1.2.3 (2027-03-27) {unique_label}",
+        "JIRA_LABELS": f"build-tools-test,{unique_label}",
+        "JIRA_MATCH_ON": "summary,labels",
     }
 
     first = run_action_main(action_module, jira_env, tmp_path, monkeypatch, **inputs)
