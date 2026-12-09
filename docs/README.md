@@ -2352,7 +2352,8 @@ Updates POM files to the next pre-release, commits changes and creates a Git tag
     m2-cache-exclusion-pattern: 'org/example'
 ```
 
-Use `restore` when a downstream step warms and saves the Maven cache.
+Use `restore` to reuse an existing Maven cache during tagging. A later step can
+warm and save a cache for jobs that build the tagged commit.
 Use `none` to skip the Maven repository cache.
 
 ### maven-update-pom-version
