@@ -22,6 +22,12 @@ inputs:
     description: Path to the Maven settings.xml file to use.
     required: false
     default: 'settings.xml'
+  cache-mode:
+    description: >-
+      "restore-save" and "restore" restore the Maven repository cache.
+      "none" skips the Maven repository cache.
+    required: false
+    default: 'restore'
   skip-tests-label:
     description: The label to skip tests.
     required: false
@@ -55,9 +61,23 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Validate Maven cache mode
+      shell: bash
+      env:
+        CACHE_MODE: ${{ inputs.cache-mode }}
+      run: |
+        case "$CACHE_MODE" in
+          restore-save|restore|none) ;;
+          *)
+            echo "::error::cache-mode must be restore-save, restore, or none"
+            exit 1
+            ;;
+        esac
+
     - name: Restore maven cache
       id: restore-maven-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.cache-mode != 'none'
       with:
         path: ~/.m2/repository
         key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
