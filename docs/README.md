@@ -2095,6 +2095,7 @@ Set up Java and Maven version and compute common maven options including setting
           maven-version: '3.10.0'
          # maven-settings-path: '.ci.settings.xml' # optional
          # maven-setup-cache-key-suffix: 'my-suffix' # optional suffix for the Maven setup cache key
+         # cache-mode: 'none' # optional, default: restore
 ```
 
 ### maven-dependency-scan
@@ -2135,6 +2136,7 @@ Builds a maven project using the provided command.
           maven-password: ${{ secrets.MAVEN_PASSWORD }}
           maven-version: '3.10.0'
           maven-settings-path: 'settings.xml' # optional, default: settings.xml
+          cache-mode: 'restore' # optional, default: restore-save
           quay-username: ${{ secrets.QUAY_USERNAME }}
           quay-password: ${{ secrets.QUAY_PASSWORD }}
           ghcr-username: ${{ secrets.GHCR_USERNAME }}
@@ -2145,6 +2147,10 @@ Builds a maven project using the provided command.
           target-folder-upload-name: 'build-artifacts'
           m2-current-build-upload-name: 'm2-artifacts'
 ```
+
+Use `cache-mode: 'restore'` for jobs that share a cache written by an earlier
+job. Use `none` to skip the Maven repository cache. The default
+`restore-save` saves on pushes and preview builds when the primary key misses.
 
 When `docker-username` and `docker-password` are provided, the action logs in to both `docker.io` and `dhi.io` using the same credentials for both registries. The account to both systems is the same, see the reference in [documentation](https://docs.docker.com/dhi/how-to/use/).
 
@@ -2342,8 +2348,12 @@ Updates POM files to the next pre-release, commits changes and creates a Git tag
     maven-username: ${{ secrets.MAVEN_USERNAME }}
     maven-password: ${{ secrets.MAVEN_PASSWORD }}
     git-username: ${{secrets.GITHUB_USERNAME }}
+    cache-mode: 'restore' # optional, default: restore-save
     m2-cache-exclusion-pattern: 'org/example'
 ```
+
+Use `restore` when a downstream step warms and saves the Maven cache.
+Use `none` to skip the Maven repository cache.
 
 ### maven-update-pom-version
 

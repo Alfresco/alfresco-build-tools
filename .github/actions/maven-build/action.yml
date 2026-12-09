@@ -24,6 +24,13 @@ inputs:
     description: Path to the Maven settings.xml file to use.
     required: false
     default: 'settings.xml'
+  cache-mode:
+    description: >-
+      "restore-save" restores the Maven repository cache and saves it on a push
+      or preview build when the primary key misses. "restore" only restores it.
+      "none" skips the Maven repository cache.
+    required: false
+    default: 'restore-save'
   maven-resolver-transport-options:
       description: Maven resolver transport options
       required: false
@@ -103,6 +110,7 @@ runs:
         java-distribution: ${{ inputs.java-distribution }}
         maven-version: ${{ inputs.maven-version }}
         maven-settings-path: ${{ inputs.maven-settings-path }}
+        cache-mode: ${{ inputs.cache-mode }}
         skip-tests-label: ${{ inputs.skip-tests-label }}
         verbose: ${{ inputs.verbose }}
         preview-label: ${{ inputs.preview-label }}
@@ -241,7 +249,7 @@ runs:
         retention-days: ${{ inputs.uploaded-artifacts-retention-days }}
 
     - name: Clean m2 cache
-      if: github.event_name == 'push'
+      if: inputs.cache-mode == 'restore-save' && github.event_name == 'push'
       shell: bash
       env:
         EXCLUSION_PATTERN: ${{ inputs.m2-cache-exclusion-pattern }}
@@ -256,7 +264,10 @@ runs:
 
     - name: Save maven cache
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: (github.event_name == 'push' || env.IS_PREVIEW == 'true') && steps.maven-configure.outputs.cache-hit != 'true'
+      if: >-
+        inputs.cache-mode == 'restore-save' &&
+        (github.event_name == 'push' || env.IS_PREVIEW == 'true') &&
+        steps.maven-configure.outputs.cache-hit != 'true'
       with:
         path: ~/.m2/repository
         key: ${{ steps.maven-configure.outputs.cache-primary-key }}
