@@ -91,6 +91,7 @@ Here follows the list of GitHub Actions topics available in the current document
   - [import-gpg-key](#import-gpg-key)
   - [install-galaxy-deps](#install-galaxy-deps)
   - [install-ubuntu-default-tools](#install-ubuntu-default-tools)
+  - [jira-get-or-create-issue](#jira-get-or-create-issue)
   - [jira-get-or-create-release](#jira-get-or-create-release)
   - [jira-set-fix-version](#jira-set-fix-version)
   - [jira-propagate-release](#jira-propagate-release)
@@ -1744,6 +1745,48 @@ top of self-hosted runners coming with vanilla ubuntu images or the latest arm64
       - uses: Alfresco/alfresco-build-tools/.github/actions/install-ubuntu-default-tools@v19.21.0
         with:
           package-names-list: "postgresql-client" # optional packages to install
+```
+
+### jira-get-or-create-issue
+
+Create a JIRA cloud issue, or return the existing one when `jira-match-on` is
+set, so reruns don't open duplicates. `jira-match-on` lists the fields an
+existing issue must match: `summary` (the exact text of `jira-summary`) and
+`labels` (all of `jira-labels`). Labels are an exact match, while summary
+relies on Jira's text search to find candidates first, so prefer labels when
+you can. The action fails, listing the keys, when several issues match. Done
+issues count unless `jira-open-only` is `true`. After creating an issue, the
+action waits up to a minute until Jira search finds it, so the next run reuses
+it. Jobs running at the same time could both create one, so give them a
+`concurrency` group. Use `jira-extra-fields` for custom fields or components,
+as a JSON object.
+
+```yaml
+    concurrency:
+      group: jira-upgrade-1.2.3
+    steps:
+      - name: Ensure Jira issue
+        id: jira
+        uses: Alfresco/alfresco-build-tools/.github/actions/jira-get-or-create-issue@v19.21.0
+        with:
+          jira-url: ${{ vars.JIRA_URL }}
+          jira-user: ${{ vars.JIRA_USER }}
+          jira-token: ${{ secrets.JIRA_TOKEN }}
+          jira-project-key: "THEPROJECT"
+          jira-summary: "Upgrade to 1.2.3"
+          jira-issue-type: "Task"  # optional, default: Task
+          jira-description: "Details"  # optional
+          jira-labels: "upgrade,upgrade-1.2.3"  # optional
+          jira-match-on: "labels"  # optional: summary and/or labels
+          jira-open-only: "false"  # optional, default: false
+          # optional
+          jira-extra-fields: '{"components": [{"name": "Repository"}]}'
+
+      - name: Reuse issue key
+        env:
+          ISSUE_KEY: ${{ steps.jira.outputs.issue-key }}
+          CREATED: ${{ steps.jira.outputs.created }}
+        run: echo "$ISSUE_KEY created=$CREATED"
 ```
 
 ### jira-get-or-create-release
