@@ -39,6 +39,7 @@ Here follows the list of GitHub Actions topics available in the current document
 - [GitHub Actions provided by us](#github-actions-provided-by-us)
   - [automate-propagation](#automate-propagation)
   - [awf-run-command](#awf-run-command)
+  - [cache-stats](#cache-stats)
   - [calculate-next-internal-version](#calculate-next-internal-version)
   - [check-pr-description](#check-pr-description)
   - [cloudsmith-auth](#cloudsmith-auth)
@@ -513,6 +514,51 @@ command with restricted outbound domains (comma separated).
 ```
 
 The `command` input supports any shell command string.
+
+### cache-stats
+
+Measures how well a dependency cache works: how much of what the job ended up
+with was restored from the cache, and how much the job still had to download.
+Run it right after the cache is restored. At the end of the job it compares the
+files under `path` with the ones recorded at the start. When the job added more
+than `report-above` bytes, it writes a notice and a job summary that lists the
+largest files added during the job. Otherwise it only logs the result, so
+workflows with many jobs stay quiet.
+
+```yaml
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('**/package-lock.json') }}
+      - uses: Alfresco/alfresco-build-tools/.github/actions/cache-stats@v19.20.0
+        with:
+          path: ~/.npm # one or more directories, one per line
+          include: "" # optional, globs of files to count, default all files
+          exclude: "" # optional, globs of files to ignore
+          label: npm # optional, default: cache
+          # optional, default: 50MiB, use 0 to report every job that added files
+          report-above: 50MiB
+          # optional, default: false, true when path is a Maven local repository
+          maven-repository: false
+```
+
+Globs are relative to each `path`. A file counts as new when it was not there
+after the restore, so files the job writes itself count as new too. Use
+`exclude` to leave them out.
+
+With `maven-repository: true`, it reads Maven's `_remote.repositories` files to
+tell downloads from artifacts the job built and installed itself. Installed
+artifacts are left out of the downloaded bytes and shown on their own row. A
+restored artifact downloaded again during the job, such as a newer SNAPSHOT,
+counts as downloaded. The `-SNAPSHOT` copy Maven makes of a downloaded
+timestamped SNAPSHOT isn't counted a second time. Maven's own bookkeeping files
+(`_remote.repositories`, `*.lastUpdated`, `resolver-status.properties`,
+`maven-metadata-local.xml`) are excluded automatically.
+
+`setup-java-build` already runs it on `~/.m2/repository` with
+`maven-repository: true`. With `actions/setup-*` built-in caching, point `path`
+at the package manager's cache directory, for example the output of
+`npm config get cache`.
 
 ### calculate-next-internal-version
 
@@ -3073,6 +3119,11 @@ others, so that job decides what the cache holds.
 In `restore` mode the action warns when no cache entry matches the key prefix
 at all. That is expected on the first run, before the saving job has finished.
 If it shows up on every run, no job in the workflow saves the cache.
+
+Unless `cache-mode` is `none`, the action also runs
+[cache-stats](#cache-stats) on `~/.m2/repository`. The job summary shows how
+much of the Maven repository came from the cache and how much Maven downloaded
+during the job.
 
 ### setup-jx-release-version
 
