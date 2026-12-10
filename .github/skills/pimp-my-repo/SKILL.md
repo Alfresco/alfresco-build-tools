@@ -107,7 +107,8 @@ repos:
   - repo: https://github.com/rvben/rumdl-pre-commit
     rev: 0bed07a4161aeba394138efd3aa7ff0eb1e21e99  # frozen: v0.4.1
     hooks:
-      - id: rumdl
+      - id: rumdl-check
+        args: [--fix]
 
   - repo: https://github.com/rhysd/actionlint
     rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12

@@ -27,7 +27,8 @@ repos:
   - repo: https://github.com/rvben/rumdl-pre-commit
     rev: 0bed07a4161aeba394138efd3aa7ff0eb1e21e99  # frozen: v0.4.1
     hooks:
-    - id: rumdl
+    - id: rumdl-check
+      args: [--fix]
       exclude: ^(\.github/workflows/.*\.lock\.yml|CLAUDE\.md)$
 
   - repo: https://github.com/rhysd/actionlint
