@@ -1,6 +1,7 @@
 # Agent Instructions for alfresco-build-tools
 
-This repository contains shared/reusable CI configurations for GitHub Actions serving the Alfresco organization and broader community.
+This repository contains shared/reusable CI configurations for GitHub Actions serving the Alfresco organization and
+broader community.
 
 ## Primary Development Guidelines
 
@@ -12,8 +13,9 @@ This repository contains shared/reusable CI configurations for GitHub Actions se
 - **release/minor**: New actions or backward-compatible improvements
 - **release/major**: Breaking changes requiring users to update their workflows
 
-When referencing internal actions in workflow YAML files, use the `$/` self-repository syntax (e.g., `$/.github/actions/action-name`)
-rather than an owner/repo reference — see "Internal vs External Action References" below.
+When referencing internal actions in workflow YAML files, use the `$/` self-repository syntax (e.g.,
+`$/.github/actions/action-name`) rather than an owner/repo reference — see "Internal vs External Action References"
+below.
 
 ### Documentation Requirements (CRITICAL)
 
@@ -55,12 +57,19 @@ Brief description of what the action does.
 
 Additional notes or configuration details.
 
-**Note**: Always replace `@ref` with the most recent released tag (e.g., `@v9.1.0`). Look it up with `git tag --sort=-v:refname | head -1` after fetching tags, and use it in every new example, including ones added while the branch is behind `master`.
+**Note**: Always replace `@ref` with the most recent released tag (e.g., `@v9.1.0`). Look it up with
+`git tag --sort=-v:refname | head -1` after fetching tags, and use it in every new example, including ones added while
+the branch is behind `master`.
 
-Input tables are not necessary — a YAML snippet with inline comments is sufficient to document inputs and their defaults.
+Input tables are not necessary — a YAML snippet with inline comments is sufficient to document inputs and their
+defaults.
 
-Wrap prose in `docs/README.md` at 80 columns. Code blocks that can't be wrapped
+Wrap prose in every Markdown file at 80 columns. Code blocks that can't be wrapped
 (e.g. `uses:` lines) are exempt; put long inline YAML comments on their own line.
+
+rumdl only enforces 120 columns (MD013) to keep the migration from a long-lines
+codebase non-disruptive. 120 is a ceiling, not the target: whenever you edit a
+Markdown paragraph, rewrap it to 80 columns.
 
 **Run validation script** to ensure all actions are documented:
 
@@ -82,7 +91,8 @@ Wrap prose in `docs/README.md` at 80 columns. Code blocks that can't be wrapped
 **For reusable workflows and composite actions referencing actions within this repository:**
 
 - **MUST** use the `$/` self-repository syntax: `$/.github/actions/action-name`
-- **NEVER** use an owner/repo reference (`Alfresco/alfresco-build-tools/.github/actions/action-name@<ref>`), whether SHA- or tag-pinned, and never append `@<ref>` to a `$/` reference — it always resolves to the commit currently running
+- **NEVER** use an owner/repo reference (`Alfresco/alfresco-build-tools/.github/actions/action-name@<ref>`), whether
+  SHA- or tag-pinned, and never append `@<ref>` to a `$/` reference — it always resolves to the commit currently running
 - `$/` requires GitHub Actions runner 2.336.0 or newer (GitHub-hosted runners already meet this)
 
 **Examples:**
@@ -107,10 +117,10 @@ Wrap prose in `docs/README.md` at 80 columns. Code blocks that can't be wrapped
 
 ### Reusability (CRITICAL)
 
-New actions must justify their place in `alfresco-build-tools`: they solve a problem multiple callers (repos or
-teams) realistically need (not just one), and their name, inputs, and behavior are generic rather than tied to a
-specific downstream repo, team, or caller. Include realistic anticipated reuse counts; being written generically does not
-by itself justify inclusion.
+New actions must justify their place in `alfresco-build-tools`: they solve a problem multiple callers (repos or teams)
+realistically need (not just one), and their name, inputs, and behavior are generic rather than tied to a specific
+downstream repo, team, or caller. Include realistic anticipated reuse counts; being written generically does not by
+itself justify inclusion.
 
 ### Security Best Practices
 
@@ -171,12 +181,15 @@ pre-commit run --all-files
 
 - Releases are triggered automatically when PRs are merged to master
 - The released version is determined from PR labels (`release/major`, `release/minor`, `release/patch`)
-- Internal action references use the `$/` self-repository syntax and resolve to the released commit on their own; `release.sh` only bumps the version tags used in the `docs/` examples
+- Internal action references use the `$/` self-repository syntax and resolve to the released commit on their own;
+  `release.sh` only bumps the version tags used in the `docs/` examples
 - Release notes are auto-generated from PR titles and descriptions
 
 ### Pull Request Guidelines
 
-- When creating a PR, populate the body from `.github/pull_request_template.md` (`gh pr create` won't auto-apply it): keep the checklist structure, fill the Jira reference, tick the matching Patch/Minor/Major checkbox under "Proposed version increment", and write the Description.
+- When creating a PR, populate the body from `.github/pull_request_template.md` (`gh pr create` won't auto-apply it):
+  keep the checklist structure, fill the Jira reference, tick the matching Patch/Minor/Major/None checkbox under
+  "Proposed version increment", and write the Description.
 
 ## Action Categories and Patterns
 
@@ -209,11 +222,13 @@ For common operations:
 
 ## GitHub Agentic Workflows
 
-GitHub Agentic Workflows (AWF) are markdown-based workflows that use AI agents (like GitHub Copilot) to perform complex reasoning tasks. This repository provides agentic workflows in `.github/workflows/*.md` files.
+GitHub Agentic Workflows (AWF) are markdown-based workflows that use AI agents (like GitHub Copilot) to perform complex
+reasoning tasks. This repository provides agentic workflows in `.github/workflows/*.md` files.
 
 ### Development Workflow
 
 1. **Edit the `.md` file** - Modify the workflow instructions in plain markdown
+
 2. **Compile the workflow** - Run the compilation command:
 
    ```bash
@@ -228,12 +243,14 @@ GitHub Agentic Workflows (AWF) are markdown-based workflows that use AI agents (
 - **Always commit both `.md` and `.lock.yml` together** - They must stay in sync
 - **The `.md` file is the source of truth** - All edits go there
 - **Pre-commit hook handles compilation reminders** - Compilation may be required unless editing only the prompt
-- **Lock files are excluded from most linters** - They have special syntax that doesn't follow normal YAML/markdown rules
+- **Lock files are excluded from most linters** - They have special syntax that doesn't follow normal YAML/markdown
+  rules
 
 ## Common Pitfalls to Avoid
 
 - **Never** skip version bumping for functional changes
-- **CRITICAL**: Never use an owner/repo reference for internal actions (`Alfresco/alfresco-build-tools/.github/...`) - always use the `$/` self-repository syntax, with no `@ref` suffix
+- **CRITICAL**: Never use an owner/repo reference for internal actions (`Alfresco/alfresco-build-tools/.github/...`) -
+  always use the `$/` self-repository syntax, with no `@ref` suffix
 - **Don't** use `latest` tags for external actions - always pin versions
 - **Avoid** hardcoding repository-specific values in reusable actions
 - **Don't** merge PRs with user-facing changes (new features or enhancements) without updating `docs/README.md`
@@ -244,12 +261,14 @@ GitHub Agentic Workflows (AWF) are markdown-based workflows that use AI agents (
 
 Before opening or reviewing a PR, verify:
 
-1. ✅ **Documentation updated**: `docs/README.md` reflects all user-facing changes (new features or enhancements), with examples pinned to the latest released tag; skip for bug fixes
+1. ✅ **Documentation updated**: `docs/README.md` reflects all user-facing changes (new features or enhancements), with
+   examples pinned to the latest released tag; skip for bug fixes
 2. ✅ **Validation passed**: `.github/scripts/check_readme.sh` runs successfully
 3. ✅ **Version label**: Appropriate `release/patch|minor|major` label added
 4. ✅ **Pre-commit hooks**: All checks pass
 5. ✅ **Internal references**: Use the `$/` self-repository syntax, not an owner/repo reference
-6. ✅ **Reusability**: New actions solve a problem multiple callers realistically need, with generic names/inputs/behavior, not just an extraction from one workflow
+6. ✅ **Reusability**: New actions solve a problem multiple callers realistically need, with generic
+   names/inputs/behavior, not just an extraction from one workflow
 
 ## Useful Commands
 
@@ -282,4 +301,5 @@ diff <(ls .github/actions) <(grep -o "### [^#]*" docs/README.md | sed 's/### //'
 - [GitHub Actions Documentation](https://docs.github.com/en/actions)
 - [Semantic Versioning](https://semver.org/)
 
-When in doubt, follow the established patterns in the repository and prioritize backward compatibility and clear documentation.
+When in doubt, follow the established patterns in the repository and prioritize backward compatibility and clear
+documentation.

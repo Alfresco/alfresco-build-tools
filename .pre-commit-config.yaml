@@ -24,10 +24,11 @@ repos:
       - id: check-github-workflows
         exclude: ^\.github/workflows/.*\.lock\.yml$
 
-  - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: cbcdc463be5464e25e3e955a511599a67b9b987f  # frozen: v0.50.0
+  - repo: https://github.com/rvben/rumdl-pre-commit
+    rev: 0bed07a4161aeba394138efd3aa7ff0eb1e21e99  # frozen: v0.4.1
     hooks:
-    - id: markdownlint
+    - id: rumdl-check
+      args: [--fix]
       exclude: ^(\.github/workflows/.*\.lock\.yml|CLAUDE\.md)$
 
   - repo: https://github.com/rhysd/actionlint
