@@ -1,2 +1,4 @@
-[global]
-disable = ["MD013"]
+[MD013]
+line-length = 120
+reflow = true
+code-blocks = false
