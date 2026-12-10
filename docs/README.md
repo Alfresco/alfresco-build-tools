@@ -2334,10 +2334,10 @@ same credentials for both registries. The account to both systems is the same, s
 
 #### Cache key and save options
 
-`maven-repository-cache-key` is forwarded to [maven-configure](#maven-configure). `save-maven-repository-cache` (default `true`)
-controls whether the action may save the Maven repository cache at all. Set it to `false` when a dedicated job
-(for example a cache warm-up job) is the only writer of the key, so a build that restored a fallback cache
-cannot save a partial cache under it.
+`maven-repository-cache-key` is forwarded to [maven-configure](#maven-configure). `save-maven-repository-cache` (default
+`true`) controls whether the action may save the Maven repository cache at all. Set it to `false` when a dedicated job
+(for example a cache warm-up job) is the only writer of the key, so a build that restored a fallback cache cannot save a
+partial cache under it.
 
 #### JaCoCo report options
 
