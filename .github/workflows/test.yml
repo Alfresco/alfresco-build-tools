@@ -9,6 +9,19 @@ on:
       types: [ submitted ]
 
 jobs:
+  automerge:
+    if: >-
+      github.event.review.state == 'approved' &&
+      github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-slim
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: ./.github/actions/github-trigger-approved-pr
+        with:
+          creator: dependabot[bot]
+          github-token: ${{ github.token }}
   build:
     # Trigger a run when approving a bot PR or as usual
     if: >-
