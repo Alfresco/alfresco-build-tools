@@ -40,6 +40,7 @@ Here follows the list of GitHub Actions topics available in the current document
 - [GitHub Actions provided by us](#github-actions-provided-by-us)
   - [automate-propagation](#automate-propagation)
   - [awf-run-command](#awf-run-command)
+  - [cache-stats](#cache-stats)
   - [calculate-next-internal-version](#calculate-next-internal-version)
   - [check-pr-description](#check-pr-description)
   - [cloudsmith-auth](#cloudsmith-auth)
@@ -504,7 +505,7 @@ that is used for auto-merge behavior as the user might match the creator of the 
 allowed).
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/automate-propagation@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/automate-propagation@v19.24.0
         with:
           auto-merge-token: ${{ secrets.BOT_GITHUB_TOKEN }}
           approval-token: ${{ secrets.GITHUB_TOKEN }}
@@ -520,7 +521,7 @@ Sets up [AWF](https://github.com/github/gh-aw-firewall) and runs a custom
 command with restricted outbound domains (comma separated).
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/awf-run-command@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/awf-run-command@v19.24.0
         with:
           allowed-domains: registry.npmjs.org
           command: npm ci
@@ -529,12 +530,57 @@ command with restricted outbound domains (comma separated).
 
 The `command` input supports any shell command string.
 
+### cache-stats
+
+Measures how well a dependency cache works: how much of what the job ended up
+with was restored from the cache, and how much the job still had to download.
+Run it right after the cache is restored. At the end of the job it compares the
+files under `path` with the ones recorded at the start. When the job added more
+than `report-above` bytes, it writes a notice and a job summary that lists the
+largest files added during the job. Otherwise it only logs the result, so
+workflows with many jobs stay quiet.
+
+```yaml
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('**/package-lock.json') }}
+      - uses: Alfresco/alfresco-build-tools/.github/actions/cache-stats@v19.24.0
+        with:
+          path: ~/.npm # one or more directories, one per line
+          include: "" # optional, globs of files to count, default all files
+          exclude: "" # optional, globs of files to ignore
+          label: npm # optional, default: cache
+          # optional, default: 50MiB, use 0 to report every job that added files
+          report-above: 50MiB
+          # optional, default: false, true when path is a Maven local repository
+          maven-repository: false
+```
+
+Globs are relative to each `path`. A file counts as new when it was not there
+after the restore, so files the job writes itself count as new too. Use
+`exclude` to leave them out.
+
+With `maven-repository: true`, it reads Maven's `_remote.repositories` files to
+tell downloads from artifacts the job built and installed itself. Installed
+artifacts are left out of the downloaded bytes and shown on their own row. A
+restored artifact downloaded again during the job, such as a newer SNAPSHOT,
+counts as downloaded. The `-SNAPSHOT` copy Maven makes of a downloaded
+timestamped SNAPSHOT isn't counted a second time. Maven's own bookkeeping files
+(`_remote.repositories`, `*.lastUpdated`, `resolver-status.properties`,
+`maven-metadata-local.xml`) are excluded automatically.
+
+`setup-java-build` already runs it on `~/.m2/repository` with
+`maven-repository: true`. With `actions/setup-*` built-in caching, point `path`
+at the package manager's cache directory, for example the output of
+`npm config get cache`.
+
 ### calculate-next-internal-version
 
 Calculate next internal version based on existing tags
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/calculate-next-internal-version@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/calculate-next-internal-version@v19.24.0
         with:
           next-version: 1.2.3
 ```
@@ -561,7 +607,7 @@ jobs:
   check-description:
     runs-on: ubuntu-latest
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/check-pr-description@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/check-pr-description@v19.24.0
         with:
           min-chars: "15" # optional, default: 15
           min-words: "3" # optional, default: 3
@@ -599,7 +645,7 @@ permissions:
   contents: read
 
 steps:
-  - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@v19.22.0
+  - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@v19.24.0
     with:
       oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
 
@@ -623,7 +669,7 @@ permissions:
   contents: read
 
 steps:
-  - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-docker-auth@v19.22.0
+  - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-docker-auth@v19.24.0
     with:
       oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
       # registry: docker.artifacts.hyland.dev   # optional, this is the default
@@ -637,7 +683,7 @@ steps:
 Configures the git username and email to associate commits with the provided identity
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/configure-git-author@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/configure-git-author@v19.24.0
         with:
           username: ${{ vars.BOT_GITHUB_USERNAME }}
           email: ${{ vars.BOT_GITHUB_EMAIL }}
@@ -670,7 +716,7 @@ jobs:
   automate:
     runs-on: ubuntu-latest
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/dependabot-workflow-run-automation@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/dependabot-workflow-run-automation@v19.24.0
         with:
           app-client-id: ${{ vars.GH_APP_ENGINEERING_CONTRIB_CLIENT_ID }}
           app-private-key: ${{ secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY }}
@@ -706,7 +752,7 @@ Nowdays, dependabot supports glob patterns, so this action is not strictly neces
 details.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/dependabot-missing-actions-check@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/dependabot-missing-actions-check@v19.24.0
 ```
 
 ### dbp-charts
@@ -724,7 +770,7 @@ The dispatch uses the `return_run_details` API parameter to get the workflow run
 directly from the response, eliminating the need to search for it afterwards.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/dispatch-resume-workflow@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/dispatch-resume-workflow@v19.24.0
         with:
           workflow: workflow-name.yml
           token: ${{ secrets.BOT_GITHUB_TOKEN }}
@@ -754,7 +800,7 @@ summary page. It is also possible to specify the output archive name when provid
 When no containers are present, no archive is uploaded.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/docker-dump-containers-logs@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/docker-dump-containers-logs@v19.24.0
 ```
 
 ### docker-scan-image-dirs
@@ -762,7 +808,7 @@ When no containers are present, no archive is uploaded.
 Scan the directories were the Dockerfiles are to feed the scanner.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/docker-scan-image-dirs@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/docker-scan-image-dirs@v19.24.0
 ```
 
 ### eks-next-minor-version
@@ -774,7 +820,7 @@ job that opens an upgrade PR once the next version is available. It calls
 `aws eks describe-cluster-versions`, so configure AWS credentials first.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/eks-next-minor-version@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/eks-next-minor-version@v19.24.0
         id: eks
         with:
           current-version: "1.35"
@@ -792,7 +838,7 @@ This action is only valid for workflows triggered by the `pull_request` event.
 Enforce PR conventions with a Jira ticket reference, assuming the Jira project key is `JKEY`:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/enforce-pr-conventions@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/enforce-pr-conventions@v19.24.0
         with:
           jira-project-key: JKEY
 ```
@@ -803,7 +849,7 @@ Multiple project keys can be defined, separated by "|".
 If default regular expressions do not match the need, they can also be defined:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/enforce-pr-conventions@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/enforce-pr-conventions@v19.24.0
         with:
           valid-branch-regex: "^(feature|test|tmp)\/JKEY-[0-9]+-[A-Za-z0-9._-]+$"
           valid-pr-title-regex: "^JKEY-[0-9]+ [A-Za-z]{1}.*$"
@@ -813,7 +859,7 @@ To exempt specific branch names from *both* checks, the optional input parameter
 utilized. If there are multiple branches to be excluded, they can be written as one branch name per line.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/enforce-pr-conventions@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/enforce-pr-conventions@v19.24.0
         with:
           jira-project-key: JKEY
           whitelist-branches: |-
@@ -863,7 +909,7 @@ Examples:
 Load environment variables from a yaml file:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/env-load-from-yaml@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/env-load-from-yaml@v19.24.0
         with:
           ignore_regex: ^BRANCH_NAME=.*
           yml_path: .travis/env.yml
@@ -890,7 +936,7 @@ preinstalled on GitHub hosted runners. See the
 for the prerequisite login steps and the list of opinionated defaults.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/flux-operator-bootstrap@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/flux-operator-bootstrap@v19.24.0
         with:
           action: bootstrap  # optional, default: bootstrap. Either bootstrap or uninstall
           cluster-type: azure  # optional, default: kubernetes. One of kubernetes, openshift, aws, azure, gcp
@@ -919,7 +965,7 @@ It's usually a good idea to run this action at the very beginning of your job to
 maximize the amount of freed up space for the rest of your workflow steps.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@v19.24.0
 ```
 
 By default, it will remove the following SDKs and tools:
@@ -935,7 +981,7 @@ By default, it will remove the following SDKs and tools:
 You can override the default behavior by adding one or more of the following inputs:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@v19.24.0
         with:
           remove-android: false
           remove-dotnet: false
@@ -952,7 +998,7 @@ report the size of each folder before it is removed (this is disabled by default
 computing it adds a full extra directory scan per folder).
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/free-hosted-runner-disk-space@v19.24.0
         with:
           diagnose-top-offenders-enabled: true
 ```
@@ -963,7 +1009,7 @@ Extracts the branch name and base branch for PRs, from GitHub context and
 provides them as outputs, with optional sanitization and truncation.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name-v2@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name-v2@v19.24.0
         id: branch-info
       - run: echo "Current branch is ${{ steps.branch-info.outputs.branch-name }}"
       - run: echo "PR base branch is ${{ steps.branch-info.outputs.base-branch-name }}"
@@ -973,7 +1019,7 @@ You can also sanitize (lowercase, replace `/` with `-`, and remove `.`
 characters) and truncate branch name:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name-v2@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name-v2@v19.24.0
         id: branch-info
         with:
           sanitize: true
@@ -983,7 +1029,7 @@ characters) and truncate branch name:
 Handle additional PR events (requires `pull-requests: read` permission):
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name-v2@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name-v2@v19.24.0
         with:
           additional-pr-events: true
 ```
@@ -992,7 +1038,7 @@ Legacy version with environment variable (deprecated - use outputs instead to
 avoid polluting the environment of all the following steps):
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name@v19.24.0
       - name: Use branch name
         run: echo "Current branch is $BRANCH_NAME"
 ```
@@ -1004,7 +1050,7 @@ loads build-related info into the runner env, in the form of generically named v
 specific to GitHub.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-build-info@v19.24.0
 ```
 
 ### gh-cache-cleanup-on-merge
@@ -1022,7 +1068,7 @@ jobs:
   cleanup:
     runs-on: ubuntu-latest
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/gh-cache-cleanup-on-merge@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/gh-cache-cleanup-on-merge@v19.24.0
         with:
           token: ${{ secrets.GH_TOKEN }}
 ```
@@ -1035,7 +1081,7 @@ during a release). Fails the step by default when a mismatch is found; set
 `fail-on-mismatch: 'false'` to only report it via the `changed` output.
 
 ```yaml
-    - uses: Alfresco/alfresco-build-tools/.github/actions/git-branch-drift@v19.22.0
+    - uses: Alfresco/alfresco-build-tools/.github/actions/git-branch-drift@v19.24.0
       with:
         # optional, defaults to the PR head SHA or the current commit SHA
         expected-sha: ${{ github.sha }}
@@ -1050,7 +1096,7 @@ empty (e.g. on a tag run) or missing on the remote (e.g. on a fork PR). To use
 it in a workflow that can also run on tags, skip it there:
 
 ```yaml
-    - uses: Alfresco/alfresco-build-tools/.github/actions/git-branch-drift@v19.22.0
+    - uses: Alfresco/alfresco-build-tools/.github/actions/git-branch-drift@v19.24.0
       if: github.ref_type == 'branch'
 ```
 
@@ -1064,7 +1110,7 @@ Checks if a tag with the given name already exists for this remote repository. R
 value `'true'` or `'false'`.
 
 ```yaml
-    - uses: Alfresco/alfresco-build-tools/.github/actions/git-check-existing-tag@v19.22.0
+    - uses: Alfresco/alfresco-build-tools/.github/actions/git-check-existing-tag@v19.24.0
       with:
         tag: 1.0.0
 ```
@@ -1079,13 +1125,13 @@ This action requires a checkout with fetch-depth option as follows:
       - uses: actions/checkout@v3
         with:
           fetch-depth: 0
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-commit-message@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-commit-message@v19.24.0
 ```
 
 If you only need the commit header (first line), you can set the `header-only` input to `true`:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/get-commit-message@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/get-commit-message@v19.24.0
         with:
           header-only: true
 ```
@@ -1099,7 +1145,7 @@ When `gpg-private-key` is set, commits are GPG-signed using step-scoped git conf
 unencrypted / have no passphrase). Omit the GPG inputs to keep unsigned commits.
 
 ```yaml
-    - uses: Alfresco/alfresco-build-tools/.github/actions/git-commit-changes@v19.22.0
+    - uses: Alfresco/alfresco-build-tools/.github/actions/git-commit-changes@v19.24.0
       with:
         username: ${{ vars.HXPS_GIT_USERNAME }}
         email: ${{ vars.HXPS_GIT_EMAIL }}
@@ -1118,7 +1164,7 @@ Gets the latest tag and commit sha for the given pattern. The result is returned
 `tag_long_sha`.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/git-latest-tag@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/git-latest-tag@v19.24.0
         with:
           pattern: 1.0.0-alpha*
 ```
@@ -1143,7 +1189,7 @@ With proper concurrency logic in place, the latest run might have been cancelled
 before exiting in failure. The outcome `exit` can help determining if exit on error was thrown.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-check-upcoming-runs@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-check-upcoming-runs@v19.24.0
         with:
           github-token: ${{ secrets.MY_GITHUB_TOKEN }}
           workflow: my-workflow.yml
@@ -1175,7 +1221,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-close-orphaned-preview-prs@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-close-orphaned-preview-prs@v19.24.0
         with:
           source-pr-number: ${{ github.event.pull_request.number }}
           source-pr-state: ${{ github.event.pull_request.merged == true && 'MERGED' || 'CLOSED' }}
@@ -1224,7 +1270,7 @@ jobs:
     steps:
       - name: Create Deployment
         id: create-deployment
-        uses: Alfresco/alfresco-build-tools/.github/actions/github-deployment-create@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-deployment-create@v19.24.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           environment: my_gh_environment
@@ -1234,14 +1280,14 @@ jobs:
 
       - name: Update Deployment State to failure
         if: failure() && steps.create-deployment.outcome == 'success'
-        uses: Alfresco/alfresco-build-tools/.github/actions/github-deployment-status-update@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-deployment-status-update@v19.24.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           deployment-id: ${{ steps.create-deployment.outputs.id }}
           state: failure
 
       - name: Update Deployment State to success
-        uses: Alfresco/alfresco-build-tools/.github/actions/github-deployment-status-update@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-deployment-status-update@v19.24.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           deployment-id: ${{ steps.create-deployment.outputs.id }}
@@ -1260,7 +1306,7 @@ Sample usage:
       deployments: write # This is required for deployment statuses management
 
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-deployments-delete@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-deployments-delete@v19.24.0
         with:
           branch-name: ${{ github.head_ref }}
 ```
@@ -1270,7 +1316,7 @@ Sample usage:
 Download a file from another repository.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/download-file@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/download-file@v19.24.0
         with:
           github-token: ${{ secrets.BOT_GITHUB_TOKEN }}
           repository: "owner/repository"
@@ -1283,7 +1329,7 @@ Download a file from another repository.
 Use this action when running a workflow which clone a private repository over https.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-https-auth@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-https-auth@v19.24.0
         with:
           username: ${{ vars.BOT_GITHUB_USERNAME }}
           pat: ${{ secrets.BOT_GITHUB_TOKEN }}
@@ -1302,7 +1348,7 @@ This action requires a checkout with `fetch-depth: 0` option as follows:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-list-changes@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-list-changes@v19.24.0
         with:
           write-list-to-env: "true" # default "false"
 ```
@@ -1318,7 +1364,7 @@ for PRs, but it requires providing a GitHub token.
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-list-changes@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-list-changes@v19.24.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
@@ -1333,12 +1379,12 @@ as who merged the PR, not the bot itself.
 
 ```yaml
       - id: retry
-        uses: Alfresco/alfresco-build-tools/.github/actions/workflow-run-auto-retry@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/workflow-run-auto-retry@v19.24.0
 
       - id: authors
         # No earlier green run means there is nothing to compare against.
         if: steps.retry.outputs.decision == 'escalate' && steps.retry.outputs.last-successful-sha != ''
-        uses: Alfresco/alfresco-build-tools/.github/actions/github-list-pr-authors@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-list-pr-authors@v19.24.0
         with:
           from-ref: ${{ steps.retry.outputs.last-successful-sha }}
           to-ref: ${{ github.event.workflow_run.head_sha }}
@@ -1346,7 +1392,7 @@ as who merged the PR, not the bot itself.
           mention-email-domain: example.com
 
       - if: steps.retry.outputs.decision == 'escalate'
-        uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-workflow-run-notification@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-workflow-run-notification@v19.24.0
         with:
           webhook-url: ${{ secrets.TEAMS_WEBHOOK }}
           reason-code: ${{ steps.retry.outputs.reason-code }}
@@ -1396,7 +1442,7 @@ jobs:
     steps:
       - name: dependabot check
         id: dependabot
-        uses: Alfresco/alfresco-build-tools/.github/actions/github-pr-check-metadata@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-pr-check-metadata@v19.24.0
         with:
           gh-token: ${{ secrets.GITHUB_TOKEN }}
           actor: 'dependabot[bot]'
@@ -1441,7 +1487,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-pr-label-from-branch@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-pr-label-from-branch@v19.24.0
 ```
 
 Running only on `opened` and `reopened` lets maintainers remove a label without it
@@ -1452,7 +1498,7 @@ Every matching entry adds its label, prefixes are matched literally and
 case-sensitively, and lines starting with `#` are ignored:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-pr-label-from-branch@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-pr-label-from-branch@v19.24.0
         with:
           mapping: |
             feature/: enhancement
@@ -1495,7 +1541,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-require-secrets@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-require-secrets@v19.24.0
         with:
           dependabot-error-message: "This PR requires additional validation, please set the milestone to 'Validating' or ask a reviewer to approve it."
 ```
@@ -1527,7 +1573,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-trigger-approved-pr@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-trigger-approved-pr@v19.24.0
         with:
           github-token: ${{ secrets.BOT_GITHUB_TOKEN }}
           creator: dependabot[bot]
@@ -1554,7 +1600,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-trigger-labeled-pr@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-trigger-labeled-pr@v19.24.0
         with:
           github-token: ${{ secrets.BOT_GITHUB_TOKEN }}
           labels: ${{ env.TRIGGER_LABELS }}
@@ -1569,7 +1615,7 @@ to update the same comment on re-runs instead of creating duplicates.
 **Basic usage:**
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-upsert-comment@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-upsert-comment@v19.24.0
         with:
           comment-body: |
             ## Build Status
@@ -1579,7 +1625,7 @@ to update the same comment on re-runs instead of creating duplicates.
 **Idempotent usage (prevents comment spam):**
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-upsert-comment@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-upsert-comment@v19.24.0
         with:
           comment-identifier: build-status # unique ID to find and update existing comment
           comment-body: |
@@ -1607,7 +1653,7 @@ to update the same comment on re-runs instead of creating duplicates.
 Run `helm dep up` and `helm lint` on the specified chart
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-build-chart@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-build-chart@v19.24.0
         with:
           chart-dir: charts/common
 ```
@@ -1618,7 +1664,7 @@ Run `helm upgrade --dryn-run` on the specified chart
 
 ```yaml
       - name: Execute dry run
-        uses: Alfresco/alfresco-build-tools/.github/actions/helm-integration-tests@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/helm-integration-tests@v19.24.0
         with:
           chart-dir: ${{ env.CHART_DIR }}
           test-rancher-url: ${{ secrets.RANCHER2_URL }}
@@ -1635,7 +1681,7 @@ and its path in the output named `package-file-path`. The packaged file is also 
 downloaded using `actions/download-artifact`.
 
 ```yaml
-    - uses: Alfresco/alfresco-build-tools/.github/actions/helm-package-chart@v19.22.0
+    - uses: Alfresco/alfresco-build-tools/.github/actions/helm-package-chart@v19.24.0
       id: package-helm-chart
       with:
         chart-dir: charts/common
@@ -1648,7 +1694,7 @@ output named `next-release`. The suffix `-SNAPSHOT` is removed. For instance, if
 file is `1.0.0-SNAPSHOT`, the result will be `1.0.0`
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-parse-next-release@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-parse-next-release@v19.24.0
         id: parse-next-release
         with:
           chart-dir: charts/common
@@ -1659,7 +1705,7 @@ file is `1.0.0-SNAPSHOT`, the result will be `1.0.0`
 Publishes a new helm chart package (`.tgz`) to a helm chart repository
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-publish-chart@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-publish-chart@v19.24.0
         with:
           helm-charts-repo: Activiti/activiti-cloud-helm-charts
           helm-charts-repo-branch: gh-pages
@@ -1672,7 +1718,7 @@ Publishes a new helm chart package (`.tgz`) to a helm chart repository
 Releases a new version of a helm chart and publishes it to a helm repository
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-release-and-publish@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-release-and-publish@v19.24.0
         with:
           version: 1.0.0
           chart-dir: charts/common
@@ -1692,7 +1738,7 @@ action embed a
 configuration files that should be suitable for most use cases.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-template-yamllint@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-template-yamllint@v19.24.0
         with:
           chart-dir: helm/my-chart # defaults to current working directory
           helm-options: --values tests/values/test_values.yaml --set persistence.enabled=false # to handle mandatory values or test different rendering
@@ -1705,7 +1751,7 @@ Install requested Helm plugin
 
 ```yaml
      - uses: >-
-         Alfresco/alfresco-build-tools/.github/actions/helm-plugin@v19.22.0
+         Alfresco/alfresco-build-tools/.github/actions/helm-plugin@v19.24.0
        with:
          plugin_url: https://domain/path/to/
          plugin_version: v1.0.0
@@ -1718,7 +1764,7 @@ Install requested Helm plugin
 Updates `version` attribute inside `Chart.yaml` file:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-update-chart-version@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/helm-update-chart-version@v19.24.0
         with:
           new-version: 1.0.0
 ```
@@ -1772,7 +1818,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Benchmark Production API
-        uses: Alfresco/alfresco-build-tools/.github/actions/http-latency@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/http-latency@v19.24.0
         id: benchmark
         with:
           url: 'https://api.example.com/health'
@@ -1790,7 +1836,7 @@ Imports an ASCII-armored private GPG key into the runner's GnuPG home and verifi
 unlock the key by performing a detached-sign probe.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/import-gpg-key@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/import-gpg-key@v19.24.0
         with:
           gpg-signing-private-key: ${{ secrets.GPG_SIGNING_PRIVATE_KEY }}
           gpg-signing-passphrase: ${{ secrets.GPG_SIGNING_PASSPHRASE }}
@@ -1807,7 +1853,7 @@ Installs and cache ansible galaxy dependencies. When `pipenv` binary exists, ins
 `pipenv run`.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/install-galaxy-deps@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/install-galaxy-deps@v19.24.0
         with:
           cache-name: cache-name-default
           cache-version: 1
@@ -1819,7 +1865,7 @@ Install common Ubuntu tools such as docker, git, zip, unzip. Meant to be used on
 top of self-hosted runners coming with vanilla ubuntu images or the latest arm64 runners.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/install-ubuntu-default-tools@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/install-ubuntu-default-tools@v19.24.0
         with:
           package-names-list: "postgresql-client" # optional packages to install
 ```
@@ -1844,7 +1890,7 @@ as a JSON object.
     steps:
       - name: Ensure Jira issue
         id: jira
-        uses: Alfresco/alfresco-build-tools/.github/actions/jira-get-or-create-issue@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/jira-get-or-create-issue@v19.24.0
         with:
           jira-url: ${{ vars.JIRA_URL }}
           jira-user: ${{ vars.JIRA_USER }}
@@ -1874,7 +1920,7 @@ In any case the release id is returned as output
 ```yaml
       - name: Ensure Jira release
         id: jira
-        uses: Alfresco/alfresco-build-tools/.github/actions/jira-get-or-create-release@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/jira-get-or-create-release@v19.24.0
         with:
           jira-url: ${{ vars.JIRA_URL }}
           jira-project-key: "THEPROJECT"
@@ -1924,7 +1970,7 @@ This action:
 ``` yaml
 - name: Set Jira fix version (merge mode)
   id: jira
-  uses: Alfresco/alfresco-build-tools/.github/actions/jira-set-fix-version@v19.22.0
+  uses: Alfresco/alfresco-build-tools/.github/actions/jira-set-fix-version@v19.24.0
   with:
     jira-url: ${{ vars.JIRA_URL }}
     jira-user: ${{ vars.JIRA_USER }}
@@ -1938,7 +1984,7 @@ This action:
 ``` yaml
 - name: Set Jira fix version on multiple issues
   id: jira
-  uses: Alfresco/alfresco-build-tools/.github/actions/jira-set-fix-version@v19.22.0
+  uses: Alfresco/alfresco-build-tools/.github/actions/jira-set-fix-version@v19.24.0
   with:
     jira-url: ${{ vars.JIRA_URL }}
     jira-user: ${{ vars.JIRA_USER }}
@@ -1952,7 +1998,7 @@ This action:
 ``` yaml
 - name: Set Jira fix version (by ID)
   id: jira
-  uses: Alfresco/alfresco-build-tools/.github/actions/jira-set-fix-version@v19.22.0
+  uses: Alfresco/alfresco-build-tools/.github/actions/jira-set-fix-version@v19.24.0
   with:
     jira-url: ${{ vars.JIRA_URL }}
     jira-user: ${{ vars.JIRA_USER }}
@@ -1966,7 +2012,7 @@ This action:
 ``` yaml
 - name: Set Jira fix version (overwrite mode)
   id: jira
-  uses: Alfresco/alfresco-build-tools/.github/actions/jira-set-fix-version@v19.22.0
+  uses: Alfresco/alfresco-build-tools/.github/actions/jira-set-fix-version@v19.24.0
   with:
     jira-url: ${{ vars.JIRA_URL }}
     jira-user: ${{ vars.JIRA_USER }}
@@ -2080,7 +2126,7 @@ jobs:
 
     steps:
       - name: Propagate Jira release
-        uses: Alfresco/alfresco-build-tools/.github/actions/jira-propagate-release@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/jira-propagate-release@v19.24.0
         with:
           jira-url: ${{ vars.JIRA_URL }}
           jira-project-key: "OPSEXP"
@@ -2122,7 +2168,7 @@ commit if there is an existing PR with matching `develop` label.
 
 ```yaml
       - name: Promote version
-        uses: Alfresco/alfresco-build-tools/.github/actions/jx-updatebot-pr@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/jx-updatebot-pr@v19.24.0
         with:
           version: ${{ steps.tag.outputs.version }}
           labels: develop
@@ -2148,7 +2194,7 @@ This action allow to collect logs from pods if they are referenced in a deployme
     - name: Upload pods logs
       if: always()
       uses: >-
-        Alfresco/alfresco-build-tools/.github/actions/kubectl-keep-nslogs@v19.22.0
+        Alfresco/alfresco-build-tools/.github/actions/kubectl-keep-nslogs@v19.24.0
       with:
         namespace: mynsapp
         log_retention: 7
@@ -2161,7 +2207,7 @@ Wait for k8s resources (usually pods) to be ready.
 
 ```yaml
     - name: Wait for pods to be ready
-      uses: Alfresco/alfresco-build-tools/.github/actions/kubectl-wait@v19.22.0
+      uses: Alfresco/alfresco-build-tools/.github/actions/kubectl-wait@v19.24.0
       # with:
         # wait-timeout: 10m
         # wait-for-what: condition
@@ -2177,20 +2223,20 @@ method is shown in the example below:
 
 ```yaml
       - name: Wait for deployments to be ready
-        uses: Alfresco/alfresco-build-tools/.github/actions/kubectl-wait@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/kubectl-wait@v19.24.0
         with:
           wait-resource: deployments
           wait-condition: Available
 
       - name: Wait for statefulsets to be ready
-        uses: Alfresco/alfresco-build-tools/.github/actions/kubectl-wait@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/kubectl-wait@v19.24.0
         with:
           wait-resource: sts
           wait-for-what: jsonpath
           wait-condition: "'{.status.readyReplicas}'=1"
 
       - name: Wait for jobs to be completed
-        uses: Alfresco/alfresco-build-tools/.github/actions/kubectl-wait@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/kubectl-wait@v19.24.0
         with:
           wait-resource: jobs
           wait-condition: complete
@@ -2201,7 +2247,7 @@ method is shown in the example below:
 Used to release Activiti Projects. Load release information from release.yaml file.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/load-release-descriptor@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/load-release-descriptor@v19.24.0
         id: load-descriptor
         with:
           release-descriptor: release.yaml
@@ -2213,20 +2259,30 @@ Set up Java and Maven version and compute common maven options including setting
 cache.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-configure@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-configure@v19.24.0
         with:
           java-version: '21'
           maven-version: '3.10.0'
          # maven-settings-path: '.ci.settings.xml' # optional
          # maven-setup-cache-key-suffix: 'my-suffix' # optional suffix for the Maven setup cache key
+         # maven-repository-cache-key: ${{ needs.prepare.outputs.maven-cache-key }} # optional explicit primary key for the Maven repository cache
 ```
+
+#### `maven-repository-cache-key` option
+
+By default the Maven repository cache is restored with the primary key `<os>-maven-<hash of all pom.xml files>`
+(and the `<os>-maven-` prefix as `restore-keys` fallback). When the poms are rewritten during the workflow
+(for example `maven-tag` bumping the version on every push) that key changes on every run.
+Compute a key before the rewrite, for instance `${{ runner.os }}-maven-full-v1-${{ hashFiles('**/pom.xml') }}`,
+expose it as a job output and pass it to every `maven-configure`, `maven-build` and `maven-dependency-scan` call
+so that all jobs of the workflow use the same key across releases.
 
 ### maven-dependency-scan
 
 Create the project Dependency Graph
 
 ```yaml
-- uses: Alfresco/alfresco-build-tools/.github/actions/maven-dependency-scan@v19.22.0
+- uses: Alfresco/alfresco-build-tools/.github/actions/maven-dependency-scan@v19.24.0
   with:
     restore-artifact-pattern: 'm2*'
     restore-artifact-path: '~./m2/com/groupId'
@@ -2250,7 +2306,7 @@ the option `restore-artifact-path` to specify the path where the artifacts are s
 Builds a maven project using the provided command.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-build@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-build@v19.24.0
         with:
           java-version: '21'
           maven-command: 'verify'
@@ -2268,11 +2324,20 @@ Builds a maven project using the provided command.
           jacoco-report-name: 'jacoco-report'
           target-folder-upload-name: 'build-artifacts'
           m2-current-build-upload-name: 'm2-artifacts'
+          # maven-repository-cache-key: ${{ needs.prepare.outputs.maven-cache-key }} # optional, see maven-configure
+          # save-maven-repository-cache: 'false' # optional, set when another job is the only writer of the cache key
 ```
 
 When `docker-username` and `docker-password` are provided, the action logs in to both `docker.io` and `dhi.io` using the
 same credentials for both registries. The account to both systems is the same, see the reference in
 [documentation](https://docs.docker.com/dhi/how-to/use/).
+
+#### Cache key and save options
+
+`maven-repository-cache-key` is forwarded to [maven-configure](#maven-configure). `save-maven-repository-cache` (default `true`)
+controls whether the action may save the Maven repository cache at all. Set it to `false` when a dedicated job
+(for example a cache warm-up job) is the only writer of the key, so a build that restored a fallback cache
+cannot save a partial cache under it.
 
 #### JaCoCo report options
 
@@ -2296,7 +2361,7 @@ Check out, builds a maven project and docker images, generating a new alpha vers
       version: ${{ steps.build-and-tag.outputs.version }}
       skip-tests: ${{ steps.build-and-tag.outputs.skip-tests }}
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-build-and-tag@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-build-and-tag@v19.24.0
         id: build-and-tag
         with:
           maven-username: ${{ secrets.NEXUS_USERNAME }}
@@ -2351,10 +2416,10 @@ Strips a trailing `-SNAPSHOT` suffix to produce the release version, then increm
 next development version.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-compute-release-versions@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-compute-release-versions@v19.24.0
         id: versions
 
-      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@v19.24.0
         with:
           token: ${{ secrets.BOT_GITHUB_TOKEN }}
           release-version: ${{ steps.versions.outputs.release-version }}
@@ -2373,7 +2438,7 @@ using a custom settings.xml, you probably want to provide also
 
 ```yaml
       - name: Deploy to Nexus
-        uses: Alfresco/alfresco-build-tools/.github/actions/maven-deploy-file@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/maven-deploy-file@v19.24.0
         with:
           group-id: org.alfresco
           artifact-id: custom-alfresco-distribution
@@ -2394,7 +2459,7 @@ Used to release Activiti projects. Update versions in POM files, create git tags
 repository.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-release@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-release@v19.24.0
         with:
           repo: Activiti/Activiti
           base-ref: ${{  needs.load-release-info.outputs.activiti-tag }}
@@ -2416,7 +2481,7 @@ release and prepares the repository for the next development version. Uses `veri
 assumes the deploy configuration is already present in the project's POM files.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@v19.24.0
         with:
           token: ${{ secrets.BOT_GITHUB_TOKEN }}
           release-version: 1.2.3
@@ -2482,7 +2547,7 @@ Updates POM files to the next pre-release, commits changes and creates a Git tag
 Updates pom files to the provided version
 
 ```yaml
-    - uses: Alfresco/alfresco-build-tools/.github/actions/maven-update-pom-version@v19.22.0
+    - uses: Alfresco/alfresco-build-tools/.github/actions/maven-update-pom-version@v19.24.0
       with:
         version: 1.0.0-alpha.1
 ```
@@ -2492,7 +2557,7 @@ Updates pom files to the provided version
 Generates a Markdown table of contents for a file.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/md-toc@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/md-toc@v19.24.0
         with:
           # md_src accepts a space- or new-line separated list and/or globs
           md_src: 'LICENSE.md README.md docs/*.md'
@@ -2518,7 +2583,7 @@ For ToC to be inserted in your file, it needs to contain the HTML comment below:
 Moves artifacts from one repository to another on Nexus 3, identified by a particular group and version.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/nexus-move-artifacts@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/nexus-move-artifacts@v19.24.0
         with:
           destination-repository: destination-repository
           source-repository: source-repository
@@ -2553,7 +2618,7 @@ jobs:
     permissions:
       contents: write # required only when auto-commit is enabled
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@v19.24.0
         with:
           auto-commit: "true" # optionally commit automated fix changes back
 ```
@@ -2567,7 +2632,7 @@ usually helps when running this step as the first step in a job and is mandatory
 for the proper handling of auto-commit feature, unless you specify:
 
 ```yml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@v19.24.0
         with:
           skip_checkout: "true"
 ```
@@ -2596,7 +2661,7 @@ repo in `.pre-commit-config.yaml` is not pinned to a 40-character commit SHA.
 checked.
 
 ```yml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/pre-commit@v19.24.0
         with:
           require-frozen-revs: "true"
 ```
@@ -2611,7 +2676,7 @@ This workflow processes the coverage report to add the total coverage percentage
 
 ```yml
         id: process-coverage-report
-        uses: Alfresco/alfresco-build-tools/.github/actions/process-coverage-report@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/process-coverage-report@v19.24.0
         with:
           paths: |
             ${{ github.workspace }}/**/build/reports/jacoco/prodNormalDebugCoverage/prodNormalDebugCoverage.xml,
@@ -2632,7 +2697,7 @@ manage Python dependencies declared in the Pipfile and based on the specified Py
         id: setup-python
         with:
           python-version: "3.11"
-      - uses: Alfresco/alfresco-build-tools/.github/actions/pipenv@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/pipenv@v19.24.0
         with:
           python-version: ${{ steps.setup-python.outputs.python-version }}
           enable-dev: "true"       # optional, default: true
@@ -2649,7 +2714,7 @@ AWS credentials are required only when registering the cluster.
 
 ```yaml
       - name: Register Cluster
-        uses: Alfresco/alfresco-build-tools/.github/actions/rancher@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/rancher@v19.24.0
         with:
           rancher-url: ${{ env.RANCHER2_URL }}
           rancher-access-key: ${{ secrets.RANCHER2_ACCESS_KEY }}
@@ -2667,7 +2732,7 @@ The action allows to aggregate an external release note into the current one
 
 ```yaml
       - name: Release Notes Aggregate
-        uses: Alfresco/alfresco-build-tools/.github/actions/release-notes-aggregator@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/release-notes-aggregator@v19.24.0
         with:
           external-repo: 'external-repo'
           from-external-version: ${{ env.FROM_EXTERNAL_RELEASE_TAG }}
@@ -2719,7 +2784,7 @@ env:
 [...]
 
     - name: Prepare Report Portal
-      uses: Alfresco/alfresco-build-tools/.github/actions/reportportal-prepare@v19.22.0
+      uses: Alfresco/alfresco-build-tools/.github/actions/reportportal-prepare@v19.24.0
       id: rp-prepare
       with:
         rp-launch-prefix: ${{ env.RP_LAUNCH_PREFIX }}
@@ -2760,7 +2825,7 @@ env:
         echo "#### ⏱ After Tests: $(date -u +'%Y-%m-%d %H:%M:%S%:z')" >> $GITHUB_STEP_SUMMARY
 
     - name: Summarize Report Portal
-      uses: Alfresco/alfresco-build-tools/.github/actions/reportportal-summarize@v19.22.0
+      uses: Alfresco/alfresco-build-tools/.github/actions/reportportal-summarize@v19.24.0
       id: rp-summarize
       with:
         tests-outcome: ${{ steps.run-tests.outcome }}
@@ -2790,7 +2855,7 @@ Sample usage (as follow-up of above sample):
 
 ```yaml
     - name: Summarize Report Portal
-      uses: Alfresco/alfresco-build-tools/.github/actions/reportportal-summarize@v19.22.0
+      uses: Alfresco/alfresco-build-tools/.github/actions/reportportal-summarize@v19.24.0
       id: rp-summarize
       with:
         tests-outcome: ${{ steps.run-tests.outcome }}
@@ -2818,7 +2883,7 @@ The equivalent output "teams-message" (using standard Markdown format) is availa
 Resolve preview name based on the PR number and run number:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/resolve-preview-name@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/resolve-preview-name@v19.24.0
         id: resolve-preview-name
       - run: |
           echo ${{ steps.resolve-preview-name.outputs.preview-name }}
@@ -2832,7 +2897,7 @@ single local file or a single S3 object, it's placed under `destination` using i
 S3 prefix is copied recursively into `destination` instead.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/s3-upload@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/s3-upload@v19.24.0
         with:
           aws-region: ${{ vars.AWS_REGION }}
           aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
@@ -2844,7 +2909,7 @@ S3 prefix is copied recursively into `destination` instead.
 To copy artifacts between S3 locations instead of uploading from a local directory, set `source` to an `s3://` URI:
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/s3-upload@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/s3-upload@v19.24.0
         with:
           aws-region: ${{ vars.AWS_REGION }}
           aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
@@ -2872,7 +2937,7 @@ watcher reporting on its own failure. It has no effect on other events, and
 any other value fails the step.
 
 ```yml
-      uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-notification@v19.22.0
+      uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-notification@v19.24.0
       with:
         webhook-url: ${{ secrets.MSTEAMS_WEBHOOK }}
 ```
@@ -2910,7 +2975,7 @@ syntax in the message body.
 Sample usage with mentions:
 
 ```yml
-      uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-notification@v19.22.0
+      uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-notification@v19.24.0
       with:
         webhook-url: ${{ secrets.MSTEAMS_WEBHOOK }}
         message: "<at>John Doe</at>, <at>Jane Doe</at>, <at>Security Champions</at>, please review the failure logs."
@@ -2955,7 +3020,7 @@ default to an empty array, so existing usages are unaffected):
 Sample usage with custom buttons and body elements:
 
 ```yml
-      uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-notification@v19.22.0
+      uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-notification@v19.24.0
       with:
         webhook-url: ${{ secrets.MSTEAMS_WEBHOOK }}
         title: "⛩️ Performance test failed"
@@ -2978,7 +3043,7 @@ whether a failure needs a person, this one words the card.
 ```yaml
       - name: Report to Teams
         if: steps.retry.outputs.decision == 'escalate'
-        uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-workflow-run-notification@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-workflow-run-notification@v19.24.0
         with:
           webhook-url: ${{ secrets.TEAMS_WEBHOOK }}
           reason-code: ${{ steps.retry.outputs.reason-code }}
@@ -3042,7 +3107,7 @@ step. Anyone named in both `mention-users` and `cc` is mentioned once, and a rep
 Set up a specific version of Checkov and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-checkov@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-checkov@v19.24.0
         with:
           version: '3.2.0'
 ```
@@ -3056,7 +3121,7 @@ to install and configure Docker Engine for the current runner. Required for the 
 
 ```yaml
       - name: Setup Docker Engine
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-docker@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-docker@v19.24.0
 ```
 
 ### setup-fluxcli
@@ -3064,7 +3129,7 @@ to install and configure Docker Engine for the current runner. Required for the 
 Set up a specific version of Flux CLI and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-fluxcli@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-fluxcli@v19.24.0
         with:
           version: '2.6.4'
 ```
@@ -3082,7 +3147,7 @@ single string or a JSON object mapping OS_ARCH to checksums (e.g.,
 checksum verification is performed but warning is emitted to ease configuration.
 
 ```yaml
-    - uses: Alfresco/alfresco-build-tools/.github/actions/setup-github-release-binary@v19.22.0
+    - uses: Alfresco/alfresco-build-tools/.github/actions/setup-github-release-binary@v19.24.0
       with:
         repo: org/repo-name
         version: '1.2.3'
@@ -3110,7 +3175,7 @@ SHA-256 checksum and add it to the PATH, taking precedence over the Helm
 preinstalled on the runner.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-helm@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-helm@v19.24.0
         with:
           # optional, default: latest stable release
           version: "4.2.3"
@@ -3124,7 +3189,7 @@ helm 4.2.3
 ```
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-helm@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-helm@v19.24.0
         with:
           version-file: .tool-versions
 ```
@@ -3138,7 +3203,7 @@ installs the latest stable release. The installed version is available as the
 Install the helm-docs binary from GitHub Releases and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-helm-docs@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-helm-docs@v19.24.0
         with:
           version: "1.14.2"
 ```
@@ -3159,7 +3224,7 @@ within the same repository.
 
 ```yaml
       - name: Setup Java build
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-java-build@v19.24.0
         with:
           java-version: "17" # optional
           java-distribution: "temurin" # optional
@@ -3188,12 +3253,17 @@ In `restore` mode the action warns when no cache entry matches the key prefix
 at all. That is expected on the first run, before the saving job has finished.
 If it shows up on every run, no job in the workflow saves the cache.
 
+Unless `cache-mode` is `none`, the action also runs
+[cache-stats](#cache-stats) on `~/.m2/repository`. The job summary shows how
+much of the Maven repository came from the cache and how much Maven downloaded
+during the job.
+
 ### setup-jx-release-version
 
 Set up a specific version of jx-release-version and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-jx-release-version@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-jx-release-version@v19.24.0
         with:
           version: "2.2.3"
 ```
@@ -3203,7 +3273,7 @@ Set up a specific version of jx-release-version and add it to the PATH.
 Set up the `kcadm` binary from Keycloak distribution and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-kcadm@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-kcadm@v19.24.0
         with:
           version: "24.0.5"
 ```
@@ -3223,7 +3293,7 @@ image for that version.
 
 ```yaml
       - name: Setup cluster
-        uses: Alfresco/alfresco-build-tools/.github/actions/setup-kind@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/setup-kind@v19.24.0
         with:
           # Specify kind and k8s version to use.
           # see https://github.com/kubernetes-sigs/kind/releases
@@ -3264,7 +3334,7 @@ image for that version.
 Install the Kubernetes preupgrade checker and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-kubepug@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-kubepug@v19.24.0
         with:
           version: "1.3.2"
 ```
@@ -3278,7 +3348,7 @@ time. Set `cache-key-suffix` to disambiguate parallel jobs that would otherwise
 share the same key, or to force a fresh cache.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-maven@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-maven@v19.24.0
         with:
           version: "3.10.0"
           # cache-key-suffix: "my-suffix" # optional
@@ -3289,7 +3359,7 @@ share the same key, or to force a fresh cache.
 Install the pysemver binary from GitHub Releases and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-pysemver@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-pysemver@v19.24.0
         with:
           version: "2.13.0"
 ```
@@ -3299,7 +3369,7 @@ Install the pysemver binary from GitHub Releases and add it to the PATH.
 Install the Rancher CLI binary from GitHub Releases and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-rancher-cli@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-rancher-cli@v19.24.0
         with:
           version: "2.9.2"
 ```
@@ -3309,7 +3379,7 @@ Install the Rancher CLI binary from GitHub Releases and add it to the PATH.
 Install the terraform-docs binary from GitHub Releases and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-terraform-docs@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-terraform-docs@v19.24.0
         with:
           version: "0.16.0"
 ```
@@ -3322,7 +3392,7 @@ For more details on terraform related workflows, see the dedicated
 Install the updatebot binary from GitHub Releases and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-updatebot@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-updatebot@v19.24.0
         with:
           version: "1.1.60"
 ```
@@ -3332,7 +3402,7 @@ Install the updatebot binary from GitHub Releases and add it to the PATH.
 Install the updatecli binary from GitHub Releases and add it to the PATH.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-updatecli@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/setup-updatecli@v19.24.0
         with:
           version: "0.93.0" # omit to use the default version provided by the action
 ```
@@ -3342,7 +3412,7 @@ Install the updatecli binary from GitHub Releases and add it to the PATH.
 Run Sonar Scanner to load JaCoCo report on SonarCloud.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/sonar-scan-on-built-project@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/sonar-scan-on-built-project@v19.24.0
         with:
           sonar-token: ${{ secrets.SONAR_TOKEN }}
           sonar-project: 'example-project-key'
@@ -3376,7 +3446,7 @@ silently degrade to a whole-file analysis instead of a diff.
 Run Sonar Scanner to load JaCoCo report on SonarCloud.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/sonar-scanner@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/sonar-scanner@v19.24.0
         with:
           sonar-token: ${{ secrets.SONAR_TOKEN }}
           aggregate-report-path: ${{ github.workspace }}/coverage-folder/target/site/jacoco-aggregate/jacoco.xml
@@ -3402,7 +3472,7 @@ Used to update a base tag in the release descriptor. It will add or update the
 entry `release.baseTag.$PROJECT` with the value specified in the input `tag`.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/update-project-base-tag@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/update-project-base-tag@v19.24.0
         with:
           release-descriptor: release.yaml
           project: activiti
@@ -3414,7 +3484,7 @@ entry `release.baseTag.$PROJECT` with the value specified in the input `tag`.
 Validates Maven dependency graph versions to ensure all target includes artifacts versions align
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/validate-maven-versions@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/validate-maven-versions@v19.24.0
         with:
           maven-username: ${{ secrets.NEXUS_USERNAME }}
           maven-password: ${{ secrets.NEXUS_PASSWORD }}
@@ -3446,7 +3516,7 @@ You can then set the default branch for the created project (release/7.4.N) and 
 ACS_EXT_MASTER_7_4 Veracode application.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/veracode@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/veracode@v19.24.0
         #continue-on-error: true # uncomment this line to prevent the Veracode scan step from failing the whole build
         with:
           srcclr-api-token: ${{ secrets.SRCCLR_API_TOKEN }}
@@ -3487,7 +3557,7 @@ jobs:
       TEAMS_WEBHOOK: ${{ secrets.TEAMS_WEBHOOK }}
     steps:
       - id: retry
-        uses: Alfresco/alfresco-build-tools/.github/actions/workflow-run-auto-retry@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/workflow-run-auto-retry@v19.24.0
         with:
           # display names of jobs that must never be re-run automatically
           non-retryable-jobs: |
@@ -3498,7 +3568,7 @@ jobs:
 
       - name: Report to Teams
         if: steps.retry.outputs.decision == 'escalate' && env.TEAMS_WEBHOOK != ''
-        uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-workflow-run-notification@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/send-teams-workflow-run-notification@v19.24.0
         with:
           webhook-url: ${{ secrets.TEAMS_WEBHOOK }}
           reason-code: ${{ steps.retry.outputs.reason-code }}
@@ -3585,7 +3655,7 @@ Xvfb session using ffmpeg, and uploads the recording as an artifact.
 
 ```yaml
       - name: Functional tests
-        uses: Alfresco/alfresco-build-tools/.github/actions/xvfb-record@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/xvfb-record@v19.24.0
         with:
           test_command: mvn -ntp install -Pftest -DskipInstall
           timeout_minutes: 120 # optional, default is 60
@@ -3628,7 +3698,7 @@ permissions:
 
 jobs:
   promote:
-    uses: Alfresco/alfresco-build-tools/.github/workflows/branch-promotion-prs.yml@v19.22.0
+    uses: Alfresco/alfresco-build-tools/.github/workflows/branch-promotion-prs.yml@v19.24.0
     with:
       source-branch: 'develop' # default branch to promote from
       target-branches: '["staging", "production"]' # JSON array of branches to promote to
@@ -3646,7 +3716,7 @@ Using a token/PAT (fallback):
 
 ```yaml
   promote:
-    uses: Alfresco/alfresco-build-tools/.github/workflows/branch-promotion-prs.yml@v19.22.0
+    uses: Alfresco/alfresco-build-tools/.github/workflows/branch-promotion-prs.yml@v19.24.0
     with:
       target-branches: '["staging", "production"]'
     secrets:
@@ -3659,7 +3729,7 @@ Calculates the new alpha version, creates new git tag and publishes the new pack
 
 ```yaml
   publish:
-    uses: Alfresco/alfresco-build-tools/.github/workflows/helm-publish-new-package-version.yml@v19.22.0
+    uses: Alfresco/alfresco-build-tools/.github/workflows/helm-publish-new-package-version.yml@v19.24.0
     needs: build
     with:
       next-version: 7.4.0
@@ -3690,7 +3760,7 @@ on:
 
 jobs:
   ci:
-    uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-js-action-ci.yml@v19.22.0
+    uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-js-action-ci.yml@v19.24.0
     with:
       working-directory: . # optional, default: .
       node-version: '24' # optional
@@ -3741,7 +3811,7 @@ repos:
 ```yaml
 jobs:
   mirror:
-    uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-repository-mirror.yml@v19.22.0
+    uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-repository-mirror.yml@v19.24.0
     with:
       config-file: .github/mirrored-repos.yml
     secrets:
@@ -3766,7 +3836,7 @@ on:
 
 jobs:
   stale:
-    uses: Alfresco/alfresco-build-tools/.github/workflows/stale-pr-cleanup.yml@v19.22.0
+    uses: Alfresco/alfresco-build-tools/.github/workflows/stale-pr-cleanup.yml@v19.24.0
     with:
       stale-days: 30 # optional, default: 30
       close-after-stale-days: 15 # optional, default: 15
@@ -3805,7 +3875,7 @@ jobs:
     release:
         name: Release
         if: github.event.pull_request.merged == true || github.event_name == 'workflow_dispatch'
-        uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-release.yml@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-release.yml@v19.24.0
         with:
           release_type_override: ${{ inputs.release_type }}
           commit_username: ${{ vars.BOT_GITHUB_USERNAME }}
@@ -3869,7 +3939,7 @@ jobs:
     release:
         name: Release
         if: github.event.pull_request.merged == true || github.event_name == 'workflow_dispatch'
-        uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-release.yml@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-release.yml@v19.24.0
         with:
           release_type_override: ${{ inputs.release_type }}
           github_app_client_id: ${{ vars.GH_APP_CLIENT_ID }}
@@ -3897,7 +3967,7 @@ version bundled in the Dependabot updater; any other value, including an empty
 string, is returned unchanged.
 
 ```yaml
-      - uses: Alfresco/alfresco-build-tools/.github/actions/resolve-terraform-version@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/resolve-terraform-version@v19.24.0
         id: terraform-version
         with:
           requested: dependabot  # optional, default: dependabot
@@ -3991,7 +4061,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: Alfresco/alfresco-build-tools/.github/actions/github-upsert-comment@v19.22.0
+      - uses: Alfresco/alfresco-build-tools/.github/actions/github-upsert-comment@v19.24.0
         with:
           comment-identifier: supply-chain-review-instructions
           comment-body: |
@@ -4143,7 +4213,7 @@ on:
 
 jobs:
   check:
-    uses: Alfresco/alfresco-build-tools/.github/workflows/pr-review-check.yml@v19.22.0
+    uses: Alfresco/alfresco-build-tools/.github/workflows/pr-review-check.yml@v19.24.0
     with:
       trigger-labels: '["CI", "preview", "skip-tests"]'
       milestone-name: 'Validating'
@@ -4178,7 +4248,7 @@ jobs:
       - name: Check dependabot/fork build
         # Require secrets if triggered by dependabot, or if this is a fork PR not being validated through milestone setup
         if: github.secret_source == 'Dependabot' || (github.secret_source == 'None' && github.event.action != 'milestoned')
-        uses: Alfresco/alfresco-build-tools/.github/actions/github-require-secrets@v19.22.0
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-require-secrets@v19.24.0
         with:
           dependabot-error-message: "This PR requires additional validation, please set the milestone to 'Validating' or ask a reviewer to approve it."
           none-error-message: "This PR requires additional validation, please set the milestone to 'Validating'."

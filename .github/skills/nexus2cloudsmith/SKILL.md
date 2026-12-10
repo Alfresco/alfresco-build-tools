@@ -369,7 +369,7 @@ mirror server:
   action if the repo pins an older one:
 
   ```yaml
-  - uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@v19.22.0
+  - uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@v19.24.0
     with:
       token: ${{ steps.app-token.outputs.token }}
       release-version: ${{ env.RELEASE_VERSION }}
