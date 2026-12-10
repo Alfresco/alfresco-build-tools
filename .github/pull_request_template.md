@@ -9,6 +9,7 @@
   - [ ] Patch (bugfix)
   - [ ] Minor (new feature)
   - [ ] Major (breaking changes)
+  - [ ] None (docs, linters, CI-only changes)
 - External PR link where changes has been tested:
 
 ### Description
