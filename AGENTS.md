@@ -210,6 +210,7 @@ GitHub Agentic Workflows (AWF) are markdown-based workflows that use AI agents (
 ### Development Workflow
 
 1. **Edit the `.md` file** - Modify the workflow instructions in plain markdown
+
 2. **Compile the workflow** - Run the compilation command:
 
    ```bash

@@ -23,7 +23,7 @@ For details of the `workflow_dispatch` even see [this blog post introducing this
 
 > **Required.** A GitHub access token (PAT) with write access to the repo in question.
 >
-> **NOTE.** The automatically provided token e.g. `${{ secrets.GITHUB_TOKEN }}` can not be used, GitHub prevents this token from being able to fire the  `workflow_dispatch` and `repository_dispatch` event.[The reasons are explained in the docs](https://docs.github.com/en/actions/reference/events-that-trigger-workflows#triggering-new-workflows-using-a-personal-access-token).
+> **NOTE.** The automatically provided token e.g. `${{ secrets.GITHUB_TOKEN }}` can not be used, GitHub prevents this token from being able to fire the `workflow_dispatch` and `repository_dispatch` event.[The reasons are explained in the docs](https://docs.github.com/en/actions/reference/events-that-trigger-workflows#triggering-new-workflows-using-a-personal-access-token).
 > The solution is to manually create a PAT and store it as a secret e.g. `${{ secrets.PERSONAL_TOKEN }}`
 
 ### `inputs`
@@ -252,7 +252,7 @@ on:
 
 Thanks to:
 
-* [LudovicTOURMAN](https://github.com/LudovicTOURMAN )
+* [LudovicTOURMAN](https://github.com/LudovicTOURMAN)
 * [Djontleman](https://github.com/Djontleman)
 * [aurelien-baudet](https://github.com/aurelien-baudet)
 * [samirergaibi](https://github.com/samirergaibi)

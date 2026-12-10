@@ -1,4 +1,4 @@
-<!-- markdownlint-disable-next-line MD041 -->
+<!-- rumdl-disable-next-line MD041 -->
 ### Checklist
 
 - Jira Reference (also in PR title):

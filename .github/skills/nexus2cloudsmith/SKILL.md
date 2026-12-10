@@ -358,9 +358,11 @@ mirror server:
 
 - Check that the release job has the Phase 1 `cloudsmith-auth` step and
   `id-token: write`.
+
 - Remove `MAVEN_USERNAME: ${{ secrets.NEXUS_USERNAME }}` and
   `MAVEN_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}`, whether they sit at job or
   workflow level, once the Step 0 grep shows nothing else reads them.
+
 - Repos with enterprise modules: turn on the `prerelease` profile for `-A.x`
   versions. [`maven-release-slim`][maven-release-slim] does it when
   `prerelease-profile` is set. The input needs v19.8.0 or later, so bump the

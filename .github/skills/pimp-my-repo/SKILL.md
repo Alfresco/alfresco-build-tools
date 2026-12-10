@@ -104,10 +104,10 @@ repos:
       - id: check-github-actions
       - id: check-github-workflows
 
-  - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: cbcdc463be5464e25e3e955a511599a67b9b987f  # frozen: v0.50.0
+  - repo: https://github.com/rvben/rumdl-pre-commit
+    rev: 0bed07a4161aeba394138efd3aa7ff0eb1e21e99  # frozen: v0.4.1
     hooks:
-      - id: markdownlint
+      - id: rumdl
 
   - repo: https://github.com/rhysd/actionlint
     rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
@@ -160,9 +160,11 @@ in this order and stop at the first match:
 1. **A single main workflow drives most CI activity** (build, test, publish, …). Add
    `pre-commit` as that workflow's first job, and make every other job depend on it via
    `needs: pre-commit` so a hook failure blocks the rest of the run.
+
 2. **No single main workflow, but one is clearly dedicated to linting/static checks**
    (e.g. named `lint.yml`, or a job doing `actionlint`/`yamllint`/similar). Add
    `pre-commit` as a job there instead of creating a new file.
+
 3. **Neither applies** (no workflows yet, or several unrelated ones with none a natural
    home). Create a new workflow, named by the repo's age (`git rev-list --count HEAD`):
 
@@ -315,6 +317,7 @@ documents the codebase (purpose, layout, build/test commands, conventions). Then
 the result into the single-source layout:
 
 - Put the generated instructions in `AGENTS.md`.
+
 - Make `CLAUDE.md` at the repo root contain only the import line, with no title or
   other content:
 
