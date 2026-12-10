@@ -27,6 +27,10 @@ inputs:
     description: Path to the Maven settings.xml file to use.
     required: false
     default: 'settings.xml'
+  maven-repository-cache-key:
+    description: Primary key for the Maven repository cache, forwarded to maven-configure. By default it is computed from the pom.xml files.
+    required: false
+    default: ''
   ghcr-username:
     description: ghcr.io user name
     required: false
@@ -51,6 +55,7 @@ runs:
         java-version: ${{ inputs.java-version }}
         maven-version: ${{ inputs.maven-version }}
         maven-settings-path: ${{ inputs.maven-settings-path }}
+        maven-repository-cache-key: ${{ inputs.maven-repository-cache-key }}
 
     - name: Submit Dependency Graph
       uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1

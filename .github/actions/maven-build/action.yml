@@ -79,6 +79,16 @@ inputs:
   m2-current-build-upload-name:
     description: The name of the artifact to upload m2 repository related to artifacts produced by the current build
     required: false
+  maven-repository-cache-key:
+    description: Primary key for the Maven repository cache, forwarded to maven-configure. By default it is computed from the pom.xml files.
+    required: false
+    default: ''
+  save-maven-repository-cache:
+    description: >-
+      Whether this action may save the Maven repository cache (still only on push or preview and when there was no exact cache hit).
+      Set to `false` when another job is the only writer of the cache key, so a build that restored a fallback cache cannot save a partial one under it.
+    required: false
+    default: 'true'
   uploaded-artifacts-retention-days:
     description: The number of days to retain the uploaded artifacts
     required: false
@@ -106,6 +116,7 @@ runs:
         skip-tests-label: ${{ inputs.skip-tests-label }}
         verbose: ${{ inputs.verbose }}
         preview-label: ${{ inputs.preview-label }}
+        maven-repository-cache-key: ${{ inputs.maven-repository-cache-key }}
 
     - name: Update pom files to the preview version
       if: steps.maven-configure.outputs.preview-version != ''
@@ -256,7 +267,7 @@ runs:
 
     - name: Save maven cache
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: (github.event_name == 'push' || env.IS_PREVIEW == 'true') && steps.maven-configure.outputs.cache-hit != 'true'
+      if: inputs.save-maven-repository-cache == 'true' && (github.event_name == 'push' || env.IS_PREVIEW == 'true') && steps.maven-configure.outputs.cache-hit != 'true'
       with:
         path: ~/.m2/repository
         key: ${{ steps.maven-configure.outputs.cache-primary-key }}

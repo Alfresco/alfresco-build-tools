@@ -2184,7 +2184,17 @@ Set up Java and Maven version and compute common maven options including setting
           maven-version: '3.10.0'
          # maven-settings-path: '.ci.settings.xml' # optional
          # maven-setup-cache-key-suffix: 'my-suffix' # optional suffix for the Maven setup cache key
+         # maven-repository-cache-key: ${{ needs.prepare.outputs.maven-cache-key }} # optional explicit primary key for the Maven repository cache
 ```
+
+#### `maven-repository-cache-key` option
+
+By default the Maven repository cache is restored with the primary key `<os>-maven-<hash of all pom.xml files>`
+(and the `<os>-maven-` prefix as `restore-keys` fallback). When the poms are rewritten during the workflow
+(for example `maven-tag` bumping the version on every push) that key changes on every run.
+Compute a key before the rewrite, for instance `${{ runner.os }}-maven-full-v1-${{ hashFiles('**/pom.xml') }}`,
+expose it as a job output and pass it to every `maven-configure`, `maven-build` and `maven-dependency-scan` call
+so that all jobs of the workflow use the same key across releases.
 
 ### maven-dependency-scan
 
@@ -2233,9 +2243,18 @@ Builds a maven project using the provided command.
           jacoco-report-name: 'jacoco-report'
           target-folder-upload-name: 'build-artifacts'
           m2-current-build-upload-name: 'm2-artifacts'
+          # maven-repository-cache-key: ${{ needs.prepare.outputs.maven-cache-key }} # optional, see maven-configure
+          # save-maven-repository-cache: 'false' # optional, set when another job is the only writer of the cache key
 ```
 
 When `docker-username` and `docker-password` are provided, the action logs in to both `docker.io` and `dhi.io` using the same credentials for both registries. The account to both systems is the same, see the reference in [documentation](https://docs.docker.com/dhi/how-to/use/).
+
+#### Cache key and save options
+
+`maven-repository-cache-key` is forwarded to [maven-configure](#maven-configure). `save-maven-repository-cache` (default `true`)
+controls whether the action may save the Maven repository cache at all. Set it to `false` when a dedicated job
+(for example a cache warm-up job) is the only writer of the key, so a build that restored a fallback cache
+cannot save a partial cache under it.
 
 #### JaCoCo report options
 
