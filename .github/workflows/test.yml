@@ -14,14 +14,21 @@ jobs:
       github.event.review.state == 'approved' &&
       github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-slim
-    permissions:
-      contents: write
-      pull-requests: write
+    permissions: {}
     steps:
-      - uses: ./.github/actions/github-trigger-approved-pr
+      # A merge by the default token wouldn't trigger the release and master CI workflows.
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GH_APP_ENGINEERING_CONTRIB_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: $/.github/actions/github-trigger-approved-pr
         with:
           creator: dependabot[bot]
-          github-token: ${{ github.token }}
+          github-token: ${{ steps.app-token.outputs.token }}
   build:
     # Trigger a run when approving a bot PR or as usual
     if: >-
@@ -304,7 +311,7 @@ jobs:
           [[ -d "$GNUPGHOME" ]]
           [[ ! -f "$HOME/.gnupg/gpg.conf" ]]
           [[ ! -f "$HOME/.gnupg/gpg-agent.conf" ]]
-          gpg --homedir "$GNUPGHOME" --batch --list-secret-keys | grep -q 'ci@example.com'
+          grep -q 'ci@example.com' <<< "$(gpg --homedir "$GNUPGHOME" --batch --list-secret-keys)"
 
       - uses: ./.github/actions/setup-checkov
       - uses: ./.github/actions/setup-fluxcli
