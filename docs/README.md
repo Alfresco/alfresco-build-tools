@@ -1055,7 +1055,9 @@ specific to GitHub.
 
 ### gh-cache-cleanup-on-merge
 
-Performs the cleanup of all cache entries related with already closed PR
+Performs the cleanup of all cache entries related with already closed PR, saved either on the merge ref
+(`refs/pull/<number>/merge`, e.g. by `actions/cache`) or on the head ref (`refs/pull/<number>/head`, e.g. by the CodeQL
+default setup dependency caching).
 
 ```yaml
 name: Cleanup caches for work branch
@@ -1067,6 +1069,8 @@ on:
 jobs:
   cleanup:
     runs-on: ubuntu-latest
+    permissions:
+      actions: write # required to list and delete GH Actions cache entries
     steps:
       - uses: Alfresco/alfresco-build-tools/.github/actions/gh-cache-cleanup-on-merge@v19.24.0
         with:
