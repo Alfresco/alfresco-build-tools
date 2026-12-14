@@ -358,6 +358,42 @@ jobs:
       GITHUB_TOKEN_PRIVATE_KEY: ${{ secrets.MY_GITHUB_APP_PRIVATE_KEY }}
 ```
 
+### Drift detection
+
+Set `terraform_operation: check` to find manual changes made outside
+Terraform. It runs a plan with
+[dflook/terraform-check](https://github.com/dflook/terraform-github-actions/tree/main/terraform-check)
+and fails when there are changes to apply. The job summary says drift was
+detected, and the plan is in the step log. Run it on a schedule, with one
+job per environment:
+
+```yaml
+name: "terraform drift"
+
+on:
+  schedule:
+    - cron: "0 6 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # id-token: write # required to use OIDC authentication with AWS
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [develop, production]
+    uses: Alfresco/alfresco-build-tools/.github/workflows/terraform.yml@v19.24.0
+    with:
+      terraform_root_path: infra
+      terraform_env: ${{ matrix.env }}
+      terraform_operation: check
+      tfvars_subfolder: vars
+    secrets: inherit
+```
+
 ### Terraform version
 
 Both the `terraform.yml` and `terraform-pre-commit.yml` workflows set the

@@ -9,10 +9,11 @@ on:
         required: false
       terraform_operation:
         description: |
-          the terraform operation to perform (plan, apply or destroy).
+          the terraform operation to perform (plan, apply, destroy or check).
           If not set, the operation will be determined based on the GitHub event.
           For pull requests, it will run plan and for pushes it will run apply based on the PR plan.
           For pull requests comments, it will run apply if the comment contains 'terraform apply'.
+          check runs a plan and fails if there are changes to apply, to detect drift on a schedule.
         type: string
         required: false
       terraform_env:
@@ -113,10 +114,10 @@ jobs:
             echo "terraform_operation is not set, defaulting to github event based handling."
           else
             case "${TERRAFORM_OPERATION}" in
-              apply|destroy|plan)
+              apply|check|destroy|plan)
                 ;;
               *)
-                echo "Invalid terraform_operation: ${TERRAFORM_OPERATION}. Must be 'apply', 'destroy', or 'plan'."
+                echo "Invalid terraform_operation: ${TERRAFORM_OPERATION}. Must be 'apply', 'check', 'destroy', or 'plan'."
                 exit 1
                 ;;
             esac
@@ -272,6 +273,8 @@ jobs:
             operation="apply"
           elif [[ "$TERRAFORM_OPERATION_FROM_INPUTS" == "destroy" ]]; then
             operation="destroy"
+          elif [[ "$TERRAFORM_OPERATION_FROM_INPUTS" == "check" ]]; then
+            operation="check"
           elif [[ "$IS_ISSUE_COMMENT_EVENT" == "true" ]]; then
             echo "Issue comment does not request a terraform operation. Skipping."
             echo "terraform_operation=" >> "$GITHUB_OUTPUT"
@@ -368,7 +371,7 @@ jobs:
       name: ${{ needs.compute_basic_vars.outputs.environment_name }}
       # Tracking deployment only when running terraform apply or destroy.
       # https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#using-environments-without-deployments
-      deployment: ${{ needs.compute_basic_vars.outputs.terraform_operation != 'plan' }}
+      deployment: ${{ needs.compute_basic_vars.outputs.terraform_operation != 'plan' && needs.compute_basic_vars.outputs.terraform_operation != 'check' }}
     concurrency:
       group: ${{ needs.compute_basic_vars.outputs.environment_name }}
       queue: max
@@ -615,6 +618,28 @@ jobs:
             ${{ needs.compute_basic_vars.outputs.terraform_root_path }}/${{ inputs.tfvars_subfolder && format('{0}/', inputs.tfvars_subfolder) || '' }}common.tfvars
             ${{ needs.compute_basic_vars.outputs.terraform_root_path }}/${{ inputs.tfvars_subfolder && format('{0}/', inputs.tfvars_subfolder) || '' }}${{ needs.compute_basic_vars.outputs.environment_name }}.tfvars
           backend_config: ${{ steps.backend-config.outputs.backend_config }}
+
+      - name: Terraform check
+        id: check
+        uses: dflook/terraform-check@bd4b6d2b1524cba4d1ad7eeab8ebde5cb58c6f17 # v3.1.3
+        if: needs.compute_basic_vars.outputs.terraform_operation == 'check'
+        with:
+          path: ${{ needs.compute_basic_vars.outputs.terraform_root_path }}
+          var_file: |
+            ${{ needs.compute_basic_vars.outputs.terraform_root_path }}/${{ inputs.tfvars_subfolder && format('{0}/', inputs.tfvars_subfolder) || '' }}common.tfvars
+            ${{ needs.compute_basic_vars.outputs.terraform_root_path }}/${{ inputs.tfvars_subfolder && format('{0}/', inputs.tfvars_subfolder) || '' }}${{ needs.compute_basic_vars.outputs.environment_name }}.tfvars
+          backend_config: ${{ steps.backend-config.outputs.backend_config }}
+
+      - name: Report drift
+        if: failure() && steps.check.outputs.failure_reason == 'changes-to-apply'
+        env:
+          ENVIRONMENT_NAME: ${{ needs.compute_basic_vars.outputs.environment_name }}
+          RESOURCE_NAME: ${{ vars.RESOURCE_NAME }}
+        run: |
+          {
+            echo "### Drift detected on ${ENVIRONMENT_NAME} (${RESOURCE_NAME}) ⚠️"
+            echo "The real infrastructure no longer matches the Terraform configuration. See the Terraform check step log for the plan."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Terraform destroy
         uses: dflook/terraform-destroy@6da7270dfefea4c042664e00ad2a5d2d2a82334f # v3.1.3
