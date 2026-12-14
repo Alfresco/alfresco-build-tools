@@ -1761,8 +1761,8 @@ Install requested Helm plugin
 `plugin_version` can be skipped so the latest release of the plugin will be installed
 
 Helm 4 refuses to install a plugin it cannot verify. Set `verify: "false"` for
-unsigned plugins such as helm-unittest. Helm 3 does not support the flag, so
-leave the default there.
+unsigned plugins such as helm-unittest, and pin `plugin_version` when you do.
+Helm 3 does not verify plugins, so the input has no effect there.
 
 ### helm-update-chart-version
 

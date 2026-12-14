@@ -7,13 +7,13 @@ inputs:
     description: URL where to get the plugin from
     required: true
   plugin_version:
-    description: version of the helm-unittest plugin to install
+    description: version of the plugin to install
     required: false
     default: latest
   verify:
     description: >
       Set to "false" to install a plugin without a signature, which Helm 4 requires for unsigned plugins like
-      helm-unittest. Helm 3 does not support the flag, so leave the default there
+      helm-unittest. Ignored on Helm 3, which does not verify plugins
     required: false
     default: "true"
 runs:
@@ -35,7 +35,11 @@ runs:
         if [ "${PLUGIN_VERSION}" != "latest" ]; then
           args+=(--version "${PLUGIN_VERSION}")
         fi
-        if [ "${VERIFY}" = "false" ]; then
-          args+=(--verify=false)
+        helm_major="$(helm version --template '{{ .Version }}')"
+        helm_major="${helm_major#v}"
+        helm_major="${helm_major%%.*}"
+        # Helm 3 rejects --verify as an unknown flag
+        if [ "${helm_major}" -ge 4 ]; then
+          args+=("--verify=${VERIFY}")
         fi
         helm plugin install "${PLUGIN_URL}" "${args[@]}"
