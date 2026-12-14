@@ -2563,6 +2563,7 @@ jobs:
   build:
     needs: create-tag
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Alfresco/alfresco-build-tools/.github/actions/maven-build@v19.24.0
         with:
           maven-repository-cache-key: ${{ needs.create-tag.outputs.maven-cache-key }}
