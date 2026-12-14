@@ -2,7 +2,7 @@ name: "GH cache cleanup"
 description: "Performs the cleanup of cache entries related with already closed PR"
 inputs:
   token:
-    description: The GH token
+    description: 'The GH token (needs the `actions: write` permission)'
     required: true
 runs:
   using: composite
@@ -10,27 +10,17 @@ runs:
     - name: Cache cleanup
       shell: bash
       run: |
-        gh extension install actions/gh-actions-cache
-        echo "Fetching and deleting all cache keys..."
-
-        while :
+        # Caches of a PR are saved either on the merge ref (e.g. actions/cache) or on the head ref
+        # (e.g. CodeQL default setup dependency caching), so both of them need to be cleaned up.
+        for ref in "refs/pull/${PR_NUMBER}/merge" "refs/pull/${PR_NUMBER}/head"
         do
-          cacheKeysForPR=$(gh actions-cache list -R $REPO -B $BRANCH -L 100 | cut -f 1)
-          if [ -z "$cacheKeysForPR" ]; then
-            echo "No more caches to delete."
-            break
-          fi
-
-          ## Setting this to not fail the workflow while deleting cache keys.
-          set +e
-          echo "Deleting caches..."
-          for cacheKey in $cacheKeysForPR
-          do
-              gh actions-cache delete $cacheKey -R $REPO -B $BRANCH --confirm
-          done
+          echo "Deleting all caches of ${ref}..."
+          # Do not fail the workflow if the deletion of a cache entry fails.
+          gh cache delete --all --ref "${ref}" --repo "${REPO}" --succeed-on-no-caches \
+            || echo "::warning::Unable to delete all the caches of ${ref}"
         done
         echo "Done"
       env:
         GH_TOKEN: ${{ inputs.token }}
         REPO: ${{ github.repository }}
-        BRANCH: refs/pull/${{ github.event.pull_request.number }}/merge
+        PR_NUMBER: ${{ github.event.pull_request.number }}
