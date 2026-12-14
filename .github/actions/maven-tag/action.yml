@@ -34,7 +34,7 @@ outputs:
   skip-tests:
     description: Whether to skip tests.
     value: ${{steps.maven-configure.outputs.skip-tests}}
-  maven-cache-key:
+  maven-cache-key-before-update:
     description: >-
       Maven repository cache key computed from the pom.xml files before their versions are updated,
       so it does not change with every new tag. It can be passed as `maven-repository-cache-key`
