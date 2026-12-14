@@ -1755,9 +1755,14 @@ Install requested Helm plugin
        with:
          plugin_url: https://domain/path/to/
          plugin_version: v1.0.0
+         verify: "true" # optional, default: true
 ```
 
 `plugin_version` can be skipped so the latest release of the plugin will be installed
+
+Helm 4 refuses to install a plugin it cannot verify. Set `verify: "false"` for
+unsigned plugins such as helm-unittest. Helm 3 does not support the flag, so
+leave the default there.
 
 ### helm-update-chart-version
 
