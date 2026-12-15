@@ -2551,6 +2551,33 @@ Updates POM files to the next pre-release, commits changes and creates a Git tag
     m2-cache-exclusion-pattern: 'org/example'
 ```
 
+#### `maven-cache-key-before-update` output
+
+The action exposes `maven-cache-key-before-update` (`<os>-maven-full-v1-<hash of all pom.xml files>`), computed
+**before** the pom versions are updated, so it stays the same across release tags and changes only when the poms change
+otherwise. Pass it to the `maven-repository-cache-key` input of `maven-configure`, `maven-build` or
+`maven-dependency-scan` to share one Maven repository cache between the jobs of a workflow, for example:
+
+```yaml
+jobs:
+  create-tag:
+    outputs:
+      maven-cache-key: ${{ steps.tag.outputs.maven-cache-key-before-update }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: tag
+        uses: Alfresco/alfresco-build-tools/.github/actions/maven-tag@v19.24.0
+        with:
+          # ...
+  build:
+    needs: create-tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Alfresco/alfresco-build-tools/.github/actions/maven-build@v19.24.0
+        with:
+          maven-repository-cache-key: ${{ needs.create-tag.outputs.maven-cache-key }}
+```
+
 ### maven-update-pom-version
 
 Updates pom files to the provided version
