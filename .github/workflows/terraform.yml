@@ -294,7 +294,7 @@ jobs:
           if [[ "$IS_ISSUE_COMMENT_EVENT" == "true" ]] && [[ "$operation" == "apply" ]] && [ -n "$TERRAFORM_ROOT_PATH" ]; then
             plan_comments=$(gh api --paginate "repos/${REPOSITORY}/issues/${PR_NUMBER}/comments" --jq '
               .[]
-              | select(.user.login == "github-actions[bot]")
+              | select(.user.type == "Bot")
               | (.body | capture("^<!-- dflook/terraform-github-actions (?<header>\\{.*?\\}) -->")?.header | fromjson?)
               | select(.label != null and (.label | endswith(" " + env.TERRAFORM_ROOT_PATH)))
               | .label')
