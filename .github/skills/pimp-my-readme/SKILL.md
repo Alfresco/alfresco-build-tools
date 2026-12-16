@@ -42,13 +42,11 @@ standard sections around it, and add it to the table of contents too.
 
 Add, directly under the title:
 
-- One GitHub Actions badge per workflow file in `.github/workflows/` whose
-  `on:` triggers on `push` or `pull_request` against the default branch, or
-  on `schedule`. A trigger targets the default branch when it has no
-  `branches`/`branches-ignore` filter, a `branches` filter that includes
-  it, or a `branches-ignore` filter that doesn't exclude it — and, for
-  `push`, no tag-only `tags` filter. Skip workflows that only run on
-  `workflow_dispatch`, `workflow_call`, tags, or releases.
+- One GitHub Actions badge per workflow file in `.github/workflows/` whose `on:` triggers on `push` or `pull_request`
+  against the default branch, or on `schedule`. A trigger targets the default branch when it has no
+  `branches`/`branches-ignore` filter, a `branches` filter that includes it, or a `branches-ignore` filter that doesn't
+  exclude it — and, for `push`, no tag-only `tags` filter. Skip workflows that only run on `workflow_dispatch`,
+  `workflow_call`, tags, or releases.
 
   ```markdown
   [![<workflow name>](https://github.com/<owner>/<repo>/actions/workflows/<file>/badge.svg)](https://github.com/<owner>/<repo>/actions/workflows/<file>)

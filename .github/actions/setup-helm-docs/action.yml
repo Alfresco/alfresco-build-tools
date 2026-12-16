@@ -17,7 +17,7 @@ runs:
         version: ${{ inputs.version != '' && inputs.version || env.DEFAULT_HELM_DOCS_VERSION }}
         x86_64_arch: 'x86_64'
       env:
-        DEFAULT_HELM_DOCS_VERSION: 1.14.2
+        DEFAULT_HELM_DOCS_VERSION: 1.15.1
     - name: Set version as output
       shell: bash
       id: version-detect

@@ -45,7 +45,9 @@ python -m pytest
 - They are run when the `test/python-integration` label is added to the PR.
 - They should cover all the positive use cases.
 - They are meant to verify the action does what it is supposed to do on a remote system
-- Test resources should be dedicated to each action. Please do not reuse resources across actions. For instance, if a JIRA ticket is created manually because an action is meant to update it then the ticket should only be used by the action tests, not from another one.
+- Test resources should be dedicated to each action. Please do not reuse resources across actions. For instance, if a
+  JIRA ticket is created manually because an action is meant to update it then the ticket should only be used by the
+  action tests, not from another one.
 - If resources are created dynamically, please try to randomize their naming to avoid conflict.
 - Integration test files should include `integration` marker at the top of the file like:
 
@@ -70,7 +72,8 @@ python -m pytest -m integration
 ### Integration tests with potential pollution
 
 - They are run when the `test/python-integration/pollution` label is added to the PR.
-- They are part of integration tests and won't be triggered unless the PR has both `test/python-integration label` and `test/python-integration/pollution`.
+- They are part of integration tests and won't be triggered unless the PR has both `test/python-integration label` and
+  `test/python-integration/pollution`.
 - Pollution tests are tests creating resources that cannot be deleted. For instance:
   - creating a JIRA ticket is pollution because it can be closed but not deleted. Only admins can do that.
   - creating a JIRA version/release is not pollution because it can be deleted afterwards.
@@ -96,10 +99,13 @@ python -m pytest -m "integration or not integration"
 
 ## Common fixtures
 
-Common fixtures are available in [shared/fixtures](shared/fixtures.py). They are meant to be imported into the conftest.py file of each action where you can of course add specific action fixtures:
+Common fixtures are available in [shared/fixtures](shared/fixtures.py). They are meant to be imported into the
+conftest.py file of each action where you can of course add specific action fixtures:
 
-- `action_script_path` resolves the path of the action.py of the action based on what is in the pyproject.toml file of the action.
-- `action_module` gives direct access to the action code. For instance the following accesses directly the method `get_required_env` in the action.py file.
+- `action_script_path` resolves the path of the action.py of the action based on what is in the pyproject.toml file of
+  the action.
+- `action_module` gives direct access to the action code. For instance the following accesses directly the method
+  `get_required_env` in the action.py file.
 
 ```python
 def test_get_required_env_use_case(action_module):
@@ -178,7 +184,9 @@ addopts = '''
 ### Development dependencies
 
 - `dev-requirements.txt` is the file for development dependencies.
-- Please do not put formatting/linting dependencies, those should be added to the [pre-commit configuration](../../../.pre-commit-config.yaml) and its configuration to the [root pyproject.toml file](../../../pyproject.toml).
+- Please do not put formatting/linting dependencies, those should be added to the
+  [pre-commit configuration](../../../.pre-commit-config.yaml) and its configuration to the
+  [root pyproject.toml file](../../../pyproject.toml).
 
 **⚠️ IMPORTANT:** Dependencies must be pinned to avoid unexpected test behavior changes.
 

@@ -6,7 +6,8 @@
 [![Release](https://github.com/Alfresco/alfresco-build-tools/actions/workflows/release.yml/badge.svg?event=pull_request)](https://github.com/Alfresco/alfresco-build-tools/actions/workflows/release.yml)
 [![GitHub contributors](https://img.shields.io/github/contributors/alfresco/alfresco-build-tools)](https://github.com/Alfresco/alfresco-build-tools/graphs/contributors)
 
-This repository contains shared/reusable CI configurations for GitHub Actions to serve the repositories of the Alfresco org but virtually usable by everyone.
+This repository contains shared/reusable CI configurations for GitHub Actions to serve the repositories of the Alfresco
+org but virtually usable by everyone.
 
 For reading the docs, please browse the [web version](https://alfresco.github.io/alfresco-build-tools/).
 

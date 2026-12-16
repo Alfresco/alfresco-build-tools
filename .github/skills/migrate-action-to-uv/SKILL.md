@@ -100,7 +100,8 @@ Delete `requirements.txt` after verifying the lockfile is correct.
 | `--frozen`         | Use the lockfile exactly as-is; fail if it's outdated               |
 | `--project <path>` | Point uv to the directory containing `pyproject.toml` and `uv.lock` |
 
-Always use `github.action_path` for both `--project` and the script path so the action works when called from any repository.
+Always use `github.action_path` for both `--project` and the script path so the action works when called from any
+repository.
 
 ### 4. Pin `astral-sh/setup-uv` to a SHA
 
@@ -114,7 +115,9 @@ Find the latest SHA at the [astral-sh/setup-uv releases page](https://github.com
 
 ### 5. Remove the `hashFiles` workaround
 
-The old pattern copied `requirements.txt` into the workspace root because `hashFiles()` only works within the workspace. With `uv`, reference the lockfile path directly via `github.action_path` in the cache key — or drop the cache step entirely since `uv` is already fast without it.
+The old pattern copied `requirements.txt` into the workspace root because `hashFiles()` only works within the workspace.
+With `uv`, reference the lockfile path directly via `github.action_path` in the cache key — or drop the cache step
+entirely since `uv` is already fast without it.
 
 ### 6. Commit generated files
 
@@ -178,4 +181,5 @@ If the action's directory was the last entry in the `pip` block, remove the enti
 
 ## Reference: Fully Migrated Action (pre-commit)
 
-See [`.github/actions/pre-commit/action.yml`](../../actions/pre-commit/action.yml) and its [`pyproject.toml`](../../actions/pre-commit/pyproject.toml) as a complete real-world example in this repository.
+See [`.github/actions/pre-commit/action.yml`](../../actions/pre-commit/action.yml) and its
+[`pyproject.toml`](../../actions/pre-commit/pyproject.toml) as a complete real-world example in this repository.

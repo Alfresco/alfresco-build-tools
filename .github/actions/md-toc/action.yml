@@ -36,7 +36,7 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       if: ${{ inputs.node_install }}
       with:
         node-version: ${{ inputs.node_version }}
@@ -79,7 +79,7 @@ runs:
       shell: bash
     - name: Autocommit changes
       if: inputs.dry_run == 'false'
-      uses: iarekylew00t/verified-bot-commit@1ee4374942e5c5f814e9b3121d766cbe45cea360 # v2.3.6
+      uses: iarekylew00t/verified-bot-commit@3a1e72c2443cce5574f76a9b2bb36e355d667743 # v2.3.7
       with:
         ref: ${{ github.event.pull_request.head.ref || github.ref }}
         message: Auto update TOC

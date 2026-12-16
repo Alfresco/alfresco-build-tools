@@ -34,6 +34,12 @@ outputs:
   skip-tests:
     description: Whether to skip tests.
     value: ${{steps.maven-configure.outputs.skip-tests}}
+  maven-cache-key-before-update:
+    description: >-
+      Maven repository cache key computed from the pom.xml files before their versions are updated,
+      so it does not change with every new tag. It can be passed as `maven-repository-cache-key`
+      to `maven-configure`, `maven-build` or `maven-dependency-scan`.
+    value: ${{ steps.maven-cache-key.outputs.key }}
 
 runs:
   using: "composite"
@@ -43,6 +49,14 @@ runs:
       with:
         java-version: ${{ inputs.java-version }}
         maven-version: ${{ inputs.maven-version }}
+
+    # Must run before the poms are rewritten, otherwise the hash (and the key) changes on every release.
+    - name: Compute Maven dependency cache key
+      id: maven-cache-key
+      shell: bash
+      env:
+        CACHE_KEY: ${{ runner.os }}-maven-full-v1-${{ hashFiles('**/pom.xml') }}
+      run: echo "key=$CACHE_KEY" >> "$GITHUB_OUTPUT"
 
     - name: Update pom files to the new version
       id: update-pom-to-next-version

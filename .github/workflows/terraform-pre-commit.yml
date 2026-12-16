@@ -23,10 +23,10 @@ on:
         description: |
           the Terraform version (or version constraint) to use when the repository does not pin one itself.
           A .terraform-version file at the repository root takes precedence.
-          Defaults to the version used by Dependabot, an empty string installs the latest release.
+          Defaults to 'dependabot', the version used by Dependabot. An empty string installs the latest release.
         type: string
         required: false
-        default: '1.16.4'
+        default: 'dependabot'
     secrets:
       BOT_GITHUB_TOKEN:
         required: false
@@ -46,7 +46,7 @@ jobs:
       - name: Generate GitHub App token
         if: inputs.github_app_client_id != ''
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ inputs.github_app_client_id }}
           private-key: ${{ secrets.GITHUB_APP_PRIVATE_KEY }}
@@ -74,10 +74,16 @@ jobs:
             echo "No private terraform module authentication configured"
           fi
 
+      - name: Resolve default Terraform version
+        id: default-terraform-version
+        uses: $/.github/actions/resolve-terraform-version
+        with:
+          requested: ${{ inputs.terraform_version }}
+
       - name: Detect terraform version
         id: detect-terraform-version
         env:
-          DEFAULT_TERRAFORM_VERSION: ${{ inputs.terraform_version }}
+          DEFAULT_TERRAFORM_VERSION: ${{ steps.default-terraform-version.outputs.version }}
         run: |
           version=""
           if [ -f .terraform-version ]; then

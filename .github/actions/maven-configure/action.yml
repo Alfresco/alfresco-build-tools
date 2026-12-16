@@ -34,6 +34,13 @@ inputs:
     description: The label for creating a preview version.
     required: false
     default: 'preview'
+  maven-repository-cache-key:
+    description: >-
+      Primary key for the Maven repository cache. Defaults to `<os>-maven-<hash of all pom.xml files>`, which changes
+      whenever the poms are rewritten (e.g. version bump on release). Pass an explicit key computed before such a rewrite to share one cache across them.
+      The `restore-keys` fallback is kept as is.
+    required: false
+    default: ''
 
 outputs:
   maven-options:
@@ -60,12 +67,12 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.m2/repository
-        key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+        key: ${{ inputs.maven-repository-cache-key || format('{0}-maven-{1}', runner.os, hashFiles('**/pom.xml')) }}
         restore-keys: |
           ${{ runner.os }}-maven-
 
     - name: Set up JDK
-      uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         java-version: ${{ inputs.java-version }}
         distribution: ${{ inputs.java-distribution }}

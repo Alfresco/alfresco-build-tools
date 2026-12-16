@@ -1,0 +1,36 @@
+name: "Cache stats"
+description: >
+  Reports how much of a dependency cache the job reused and how much it still had to add, in the job summary.
+  Run it right after the cache is restored; the report is written at the end of the job.
+inputs:
+  path:
+    description: directories to measure, one per line or comma-separated (eg. ~/.m2/repository)
+    required: true
+  include:
+    description: globs relative to each path selecting the files to count, one per line or comma-separated (default all files)
+    default: ""
+    required: false
+  exclude:
+    description: globs relative to each path for files to ignore, one per line or comma-separated
+    default: ""
+    required: false
+  label:
+    description: name of the cache shown in the job summary
+    default: "cache"
+    required: false
+  report-above:
+    description: >
+      write the notice and job summary only when the job added more than this many bytes to the cache directories
+      (eg. 50MiB, units B, KiB, MiB, GiB; use 0 to report every job that added files)
+    default: "50MiB"
+    required: false
+  maven-repository:
+    description: >
+      set to true when path is a Maven local repository, to read _remote.repositories and tell downloads from
+      artifacts the job installed itself
+    default: "false"
+    required: false
+runs:
+  using: node24
+  main: main.mjs
+  post: post.mjs

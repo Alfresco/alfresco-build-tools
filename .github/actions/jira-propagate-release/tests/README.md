@@ -28,10 +28,15 @@ cd jira-propagate-release-test
 ```
 
 - When the script is done, it displays the GitHub release name
-- Go to the [release page](https://github.com/Alfresco/jira-propagate-release-test/releases) and check the GitHub release exists
-- Go to the [action page](https://github.com/Alfresco/jira-propagate-release-test/actions) and check the release workflow executed correctly for both Jira releases (2 separate steps)
-- Go to the [OPSEXP releases page](https://hyland.atlassian.net/projects/OPSEXP?selectedItem=com.atlassian.jira.jira-projects-plugin%3Arelease-page) and check the new Jira releases have been added
-- Go to the [E2E dedicated ticket](https://hyland.atlassian.net/browse/OPSEXP-3885) and check 2 fix versions matching the releases names have been added
+- Go to the [release page](https://github.com/Alfresco/jira-propagate-release-test/releases) and check the GitHub
+  release exists
+- Go to the [action page](https://github.com/Alfresco/jira-propagate-release-test/actions) and check the release
+  workflow executed correctly for both Jira releases (2 separate steps)
+- Go to the
+  [OPSEXP releases page](https://hyland.atlassian.net/projects/OPSEXP?selectedItem=com.atlassian.jira.jira-projects-plugin%3Arelease-page)
+  and check the new Jira releases have been added
+- Go to the [E2E dedicated ticket](https://hyland.atlassian.net/browse/OPSEXP-3885) and check 2 fix versions matching
+  the releases names have been added
 - Go to the implementation ticket and check 2 fix versions matching the releases names have been added
 
 If you've reached the last step without any issue, then the action works as expected.
