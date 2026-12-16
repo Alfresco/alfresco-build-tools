@@ -556,7 +556,7 @@ jobs:
         run: |
           matches=$(grep -nE '^\s*required_version\s*=' "$TERRAFORM_ROOT_PATH"/*.tf || true)
           if [ -n "$matches" ]; then
-            echo "::warning title=required_version overrides terraform_version::The root module $TERRAFORM_ROOT_PATH sets required_version, so the terraform_version input (default ${TERRAFORM_VERSION:-latest}) is ignored. Remove it to run the workflow Terraform version."
+            echo "::warning title=required_version overrides terraform_version::The root module $TERRAFORM_ROOT_PATH sets required_version, so the terraform_version input (default ${TERRAFORM_VERSION:-latest}) is ignored. Remove required_version from the module to run the workflow's Terraform version."
             echo "$matches"
           fi
 
