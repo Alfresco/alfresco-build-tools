@@ -42,6 +42,7 @@ Here follows the list of GitHub Actions topics available in the current document
   - [awf-run-command](#awf-run-command)
   - [cache-stats](#cache-stats)
   - [calculate-next-internal-version](#calculate-next-internal-version)
+  - [changelog-check](#changelog-check)
   - [check-pr-description](#check-pr-description)
   - [cloudsmith-auth](#cloudsmith-auth)
   - [cloudsmith-docker-auth](#cloudsmith-docker-auth)
@@ -584,6 +585,61 @@ Calculate next internal version based on existing tags
         with:
           next-version: 1.2.3
 ```
+
+### changelog-check
+
+Fails a pull request that adds no changelog fragment, or whose fragments are
+invalid. A fragment is a Markdown file in the fragments directory (default
+`changelog.d/`) that describes one change; a release job later assembles the
+fragments into the changelog. Each fragment the pull request adds or changes
+must:
+
+- be named `<JIRA-KEY>-<slug>.md`, with a lowercase kebab-case slug, e.g.
+  `ACS-12345-short-description.md`, and list that key in `issues`
+- start with YAML front matter that sets `type` (`added`, `changed`,
+  `deprecated`, `removed`, `fixed` or `security`), `title`, `issues` (a list of
+  Jira keys) and `audience` (`public` or `internal`)
+- have a body after the front matter when it sets `breaking: true`
+
+```markdown
+---
+type: fixed
+title: Folder listings return the correct totalItems for non-admin users
+issues: [ACS-13428]
+audience: public
+breaking: false
+---
+Optional details, linked from the changelog entry.
+```
+
+The `README.md` of the directory is ignored. Each problem is reported as an
+annotation on the fragment.
+
+```yaml
+name: Changelog
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  changelog-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Alfresco/alfresco-build-tools/.github/actions/changelog-check@v19.27.2
+        with:
+          directory: changelog.d # optional, default: changelog.d
+          # optional, default: true
+          require-fragment: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+```
+
+The action only runs on `pull_request` events: it compares the pull request
+merge commit (`GITHUB_SHA`) with its first parent, the base branch, so changes
+that land on the base branch meanwhile are not counted.
 
 ### check-pr-description
 

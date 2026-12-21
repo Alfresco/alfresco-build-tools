@@ -391,6 +391,40 @@ jobs:
           fi
       # endregion
 
+      # region changelog-check
+      # This repository has no changelog.d, so a pull request here adds no fragment.
+      # The depth 1 checkout above also covers fetching the base parent.
+      - name: Test changelog-check passes when no fragment is required
+        if: github.event_name == 'pull_request'
+        uses: $/.github/actions/changelog-check
+        with:
+          require-fragment: "false"
+
+      - name: Test changelog-check fails when a required fragment is missing
+        id: changelog-check-missing
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: $/.github/actions/changelog-check
+
+      - name: Assert changelog-check failed without a fragment
+        if: github.event_name == 'pull_request' && steps.changelog-check-missing.outcome != 'failure'
+        run: |
+          echo "::error::changelog-check passed although the pull request adds no fragment"
+          exit 1
+
+      - name: Test changelog-check refuses events other than pull_request
+        id: changelog-check-push
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: $/.github/actions/changelog-check
+
+      - name: Assert changelog-check failed outside a pull request
+        if: github.event_name == 'push' && steps.changelog-check-push.outcome != 'failure'
+        run: |
+          echo "::error::changelog-check passed on a push event"
+          exit 1
+      # endregion
+
       # region github-close-orphaned-preview-prs
       # The label prefix is deliberately one that matches nothing, so the PR
       # listing comes back empty and no PR is ever closed. The fixture resolves to
