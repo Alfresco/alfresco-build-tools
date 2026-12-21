@@ -64,7 +64,7 @@ def fragment_changes(changes: List[Change], directory: str) -> List[Change]:
     return [
         (status, path)
         for status, path in changes
-        if status != "D" and PurePosixPath(path).is_relative_to(root) and PurePosixPath(path).name != README
+        if status != "D" and PurePosixPath(path).is_relative_to(root) and PurePosixPath(path) != root / README
     ]
 
 
