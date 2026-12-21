@@ -197,6 +197,7 @@ jobs:
           first_changed_tfvars=$(echo "${{ steps.last-changes-diff.outputs.all_changed_files }}" \
             | grep -v 'common.tfvars' \
             | grep -E '^${{ env.TERRAFORM_ROOT_PATH }}/.*\.tfvars$' \
+            | while IFS= read -r f; do if [ -f "$f" ]; then echo "$f"; fi; done \
             | sort -u \
             | head -1 \
             | xargs -r basename -s .tfvars)
