@@ -38,6 +38,7 @@ Here follows the list of GitHub Actions topics available in the current document
   - [Retry an action](#retry-an-action)
   - [Actions SHA pinning](#actions-sha-pinning)
 - [GitHub Actions provided by us](#github-actions-provided-by-us)
+  - [assemble-changelog](#assemble-changelog)
   - [automate-propagation](#automate-propagation)
   - [awf-run-command](#awf-run-command)
   - [cache-stats](#cache-stats)
@@ -491,6 +492,84 @@ See [github-actions-ensure-sha-pinned-actions](https://github.com/hyland/github-
 available via pre-commit as well.
 
 ## GitHub Actions provided by us
+
+### assemble-changelog
+
+Builds a [Keep a Changelog](https://keepachangelog.com/) style `CHANGELOG.md`
+section for a release from changelog fragments. A fragment is a Markdown file in
+a `changelog.d/` directory that describes one change:
+
+```markdown
+---
+type: fixed          # added, changed, deprecated, removed, fixed or security
+title: Folder listings return the correct totalItems for non-admin users
+issues: [ACS-13428]  # Jira keys
+audience: public     # public, or internal to leave it out of the changelog
+breaking: false      # optional; true needs a body
+---
+Optional details. They go into the release notes of the version.
+```
+
+`README.md` and `CHANGELOG.md` in a fragment directory are not fragments, so the
+changelog can live next to its fragments.
+
+The action writes three things to `changelog-directory`:
+
+- `CHANGELOG.md`: a new `## <version> - <date>` section above the earlier GA
+  sections, with one subsection per fragment type. Public fragments only.
+- `release-notes/<version>.md`: the bodies of the fragments that have one. The
+  section heading and the issue keys link to it.
+- `released.yml`: for a GA, the fragments it used, by source. Later releases
+  skip them, so fragments can be deleted any time after the GA.
+
+A version that matches `X.Y.Z` or `X.Y.Z.N` is a GA; anything else, such as
+`27.1.0-A.4`, is a preview. Each preview replaces the previous preview section
+and its release notes, and the GA replaces the preview section, so a released
+changelog lists only GA versions. Running the same version again replaces its
+section.
+
+The action only writes files: commit them in a later step if needed. A missing
+or invalid fragment fails the action before any file is written.
+
+Single repository, with the changelog next to `changelog.d/`:
+
+```yaml
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Alfresco/alfresco-build-tools/.github/actions/assemble-changelog@v19.27.3
+        id: changelog
+        with:
+          version: ${{ env.RELEASE_VERSION }}
+          release-date: "" # optional, default: today in UTC
+          changelog-directory: . # optional, default: .
+          sources: changelog.d # optional, default: changelog.d
+          # optional, default: this project
+          project-name: Alfresco Search Enterprise
+```
+
+Fragments from several repositories, checked out next to each other. Name each
+source, since `released.yml` records fragments by source name:
+
+```yaml
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Alfresco/alfresco-community-repo
+          ref: ${{ env.COMMUNITY_VERSION }}
+          path: fragments/alfresco-community-repo
+          sparse-checkout: changelog.d
+      - uses: Alfresco/alfresco-build-tools/.github/actions/assemble-changelog@v19.27.3
+        id: changelog
+        with:
+          version: 27.1.0-A.4
+          changelog-directory: changelog/repository
+          project-name: Alfresco Content Services
+          sources: |
+            alfresco-community-repo=fragments/alfresco-community-repo/changelog.d
+```
+
+Outputs: `changelog-file`, the path of `CHANGELOG.md`, and
+`release-notes-file`, the path of the release notes written for this version or
+empty when no fragment has a body.
 
 ### automate-propagation
 

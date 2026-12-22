@@ -353,6 +353,59 @@ jobs:
           max_attempts: 1
           retry_on: error
 
+      # region assemble-changelog
+      # Writes only under the runner temp directory, so the checkout stays clean.
+      - uses: $/.github/actions/assemble-changelog
+        id: assemble-changelog
+        with:
+          version: 1.0.0-A.1
+          release-date: "2026-12-13"
+          changelog-directory: ${{ runner.temp }}/assemble-changelog
+          project-name: the test project
+          sources: |
+            repository-a=.github/tests/assemble-changelog/repository-a/changelog.d
+            repository-b=.github/tests/assemble-changelog/repository-b/changelog.d
+
+      - name: Assert assemble-changelog wrote the alpha section and its release notes
+        env:
+          CHANGELOG_FILE: ${{ steps.assemble-changelog.outputs.changelog-file }}
+          RELEASE_NOTES_FILE: ${{ steps.assemble-changelog.outputs.release-notes-file }}
+        run: |
+          cat "$CHANGELOG_FILE"
+          grep -qxF "All notable changes to the test project are documented in this file." "$CHANGELOG_FILE"
+          grep -qxF "## [1.0.0-A.1](release-notes/1.0.0-A.1.md) - 2026-12-13" "$CHANGELOG_FILE"
+          grep -qF -- "- First change ([ACS-1](release-notes/1.0.0-A.1.md#" "$CHANGELOG_FILE"
+          grep -qxF -- "- Second change (ACS-2)" "$CHANGELOG_FILE"
+          if grep -qF "ACS-3" "$CHANGELOG_FILE"; then
+            echo "::error::assemble-changelog published an internal fragment"
+            exit 1
+          fi
+          grep -qxF "Details of the first change." "$RELEASE_NOTES_FILE"
+
+      - uses: $/.github/actions/assemble-changelog
+        id: assemble-changelog-ga
+        with:
+          version: 1.0.0
+          release-date: "2027-01-20"
+          changelog-directory: ${{ runner.temp }}/assemble-changelog
+          sources: |
+            repository-a=.github/tests/assemble-changelog/repository-a/changelog.d
+            repository-b=.github/tests/assemble-changelog/repository-b/changelog.d
+
+      - name: Assert assemble-changelog replaced the alpha with the GA
+        env:
+          CHANGELOG_DIRECTORY: ${{ runner.temp }}/assemble-changelog
+        run: |
+          cat "$CHANGELOG_DIRECTORY/CHANGELOG.md" "$CHANGELOG_DIRECTORY/released.yml"
+          if grep -qF "1.0.0-A.1" "$CHANGELOG_DIRECTORY/CHANGELOG.md"; then
+            echo "::error::assemble-changelog kept the alpha section after the GA"
+            exit 1
+          fi
+          [ ! -e "$CHANGELOG_DIRECTORY/release-notes/1.0.0-A.1.md" ]
+          [ -e "$CHANGELOG_DIRECTORY/release-notes/1.0.0.md" ]
+          grep -qF "changelog.d/ACS-3-internal-change.md" "$CHANGELOG_DIRECTORY/released.yml"
+      # endregion
+
       # region Test get-commit-message
       - uses: ./.github/actions/get-commit-message
         id: get-full-commit-message
