@@ -589,31 +589,37 @@ Calculate next internal version based on existing tags
 ### check-changelog-fragments
 
 Fails a pull request that adds no changelog fragment, unless it has the skip
-label, or whose fragments are invalid. A fragment is a Markdown file in the fragments directory (default
-`changelog.d/`) that describes one change; a release job later assembles the
-fragments into the changelog. Each fragment the pull request adds or changes
-must:
+label, or whose fragments are invalid. A fragment is a Markdown file in the
+fragments directory (default `changelog.d/`) that describes one change; a
+release job later assembles the fragments into the changelog. Each fragment the
+pull request adds or changes must:
 
 - be named `<JIRA-KEY>-<slug>.md`, with a lowercase kebab-case slug, e.g.
-  `ACS-12345-short-description.md`, and list that key in `issues`
+  `ACS-12345-short-description.md`
 - start with YAML front matter that sets `type` (`added`, `changed`,
-  `deprecated`, `removed`, `fixed` or `security`), `title`, `issues` (a list of
-  Jira keys) and `audience` (`public` or `internal`)
-- have a body after the front matter when it sets `breaking: true`
+  `deprecated`, `removed`, `fixed` or `security`) and `audience` (`public` or
+  `internal`), and optionally `related` (a list of other Jira keys) and
+  `breaking` (`true` or `false`); any other field is an error
+- set `breaking` explicitly when `type` is `removed`
+- give its title on the first line of the body, right after the front matter
+- describe the migration after the title when it sets `breaking: true`
 
 ```markdown
 ---
 type: fixed
-title: Folder listings return the correct totalItems for non-admin users
-issues: [ACS-13428]
 audience: public
-breaking: false
+related: [MNT-24567]
 ---
+Folder listings return the correct totalItems for non-admin users
+
 Optional details, linked from the changelog entry.
 ```
 
 The `README.md` of the directory is ignored. Each problem is reported as an
-annotation on the fragment.
+annotation on the fragment. The
+[action README](../.github/actions/check-changelog-fragments/README.md) is the
+full format spec, with the meaning of each type and audience and the rules for
+breaking changes.
 
 ```yaml
 name: Changelog

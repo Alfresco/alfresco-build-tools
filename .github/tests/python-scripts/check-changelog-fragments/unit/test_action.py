@@ -8,10 +8,9 @@ DIR = "changelog.d"
 FRAGMENT = f"{DIR}/ACS-1-thing.md"
 
 
-def fragment(**overrides) -> str:
-    fields = {"type": "fixed", "title": "A title", "issues": "[ACS-1]", "audience": "public"}
+def fragment(body="A title\n", **overrides) -> str:
+    fields = {"type": "fixed", "audience": "public"}
     fields.update(overrides)
-    body = fields.pop("body", "")
     lines = [f"{key}: {value}" for key, value in fields.items() if value is not None]
     return "---\n" + "\n".join(lines) + "\n---\n" + body
 
@@ -27,7 +26,10 @@ def commit_files(repo: Path, files: dict, message: str) -> None:
             target.unlink()
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text)
+        if isinstance(text, bytes):
+            target.write_bytes(text)
+        else:
+            target.write_text(text)
     git(repo, "add", "--all")
     git(repo, "commit", "--quiet", "--allow-empty", "-m", message)
 
@@ -50,7 +52,7 @@ def repo(tmp_path, monkeypatch):
     git(path, "config", "user.email", "test@example.com")
     git(path, "config", "user.name", "Test")
     git(path, "config", "commit.gpgsign", "false")
-    commit_files(path, {f"{DIR}/README.md": "# Fragments\n", f"{DIR}/ACS-9-old.md": fragment(issues="[ACS-9]")}, "base")
+    commit_files(path, {f"{DIR}/README.md": "# Fragments\n", f"{DIR}/ACS-9-old.md": fragment()}, "base")
     git(path, "switch", "--quiet", "-c", "pr")
     monkeypatch.chdir(path)
 
@@ -97,6 +99,13 @@ def test_no_fragment_fails(problems):
     assert "no changelog fragment" in result[0].message
 
 
+def test_no_fragment_message_links_to_the_action_readme(problems):
+    message = problems({})[0].message
+    assert "https://github.com/Alfresco/alfresco-build-tools/blob/master/" in message
+    assert ".github/actions/check-changelog-fragments/README.md" in message
+    assert f"{DIR}/README.md" not in message
+
+
 def test_no_fragment_passes_when_not_required(problems):
     assert problems({}, require_fragment=False) == []
 
@@ -112,7 +121,7 @@ def test_modified_fragment_is_checked_but_does_not_count_as_added(problems):
 
 def test_deleted_fragment_is_ignored(action_module):
     changes = [("D", f"{DIR}/ACS-1-gone.md"), ("A", f"{DIR}/ACS-2-new.md")]
-    files = {f"{DIR}/ACS-2-new.md": fragment(issues="[ACS-2]")}
+    files = {f"{DIR}/ACS-2-new.md": fragment()}
     assert action_module.check(changes, files.__getitem__, DIR, True) == []
 
 
@@ -146,14 +155,14 @@ def test_bad_file_name_fails(problems, name):
     assert "<JIRA-KEY>-<slug>.md" in result[0].message
 
 
-def test_key_in_file_name_must_be_in_issues(problems):
-    result = problems({f"{DIR}/ACS-2-thing.md": fragment(issues="[ACS-1]")})
-    assert len(result) == 1
-    assert "ACS-2" in result[0].message
+def test_file_name_with_a_trailing_newline_fails(problems):
+    result = problems({f"{DIR}/ACS-1-thing.md\n": fragment()})
+    assert len(result) == 1, result
+    assert "<JIRA-KEY>-<slug>.md" in result[0].message
 
 
-def test_several_issues_are_allowed(problems):
-    assert problems({FRAGMENT: fragment(issues="[MNT-5, ACS-1]")}) == []
+def test_related_issues_are_optional(problems):
+    assert problems({FRAGMENT: fragment(related="[MNT-5, ACS-2]")}) == []
 
 
 # --- check(): front matter ---
@@ -165,6 +174,34 @@ def front_matter_problems(problems, text):
 
 def test_problems_name_the_file(problems):
     assert problems({FRAGMENT: "no front matter"})[0].path == FRAGMENT
+
+
+def test_crlf_line_endings_pass(problems):
+    text = fragment(breaking="true", body="A title\n\nSet foo=bar.\n").replace("\n", "\r\n")
+    assert problems({FRAGMENT: text}) == []
+
+
+def test_utf8_bom_passes(problems):
+    assert problems({FRAGMENT: "\ufeff" + fragment()}) == []
+
+
+def test_bom_with_crlf_passes(problems):
+    assert problems({FRAGMENT: "\ufeff" + fragment().replace("\n", "\r\n")}) == []
+
+
+def test_front_matter_with_no_lines_reports_missing_fields(problems):
+    assert front_matter_problems(problems, "---\n---\nA title\n") == ["missing type", "missing audience"]
+
+
+def test_closing_delimiter_must_be_on_its_own_line(problems):
+    messages = front_matter_problems(problems, "---\ntype: fixed---\naudience: public\n---\nA title\n")
+    assert messages == ["type 'fixed---' is not one of added, changed, deprecated, removed, fixed, security"]
+
+
+def test_duplicate_field_fails(problems):
+    messages = front_matter_problems(problems, "---\ntype: fixed\ntype: added\naudience: public\n---\nA title\n")
+    assert len(messages) == 1, messages
+    assert "duplicate field 'type'" in messages[0]
 
 
 def test_no_front_matter_fails(problems):
@@ -179,14 +216,29 @@ def test_front_matter_must_be_a_mapping(problems):
     assert "mapping" in front_matter_problems(problems, "---\n- fixed\n---\n")[0]
 
 
-def test_empty_front_matter_reports_every_required_field(problems):
+def test_empty_fragment_reports_every_required_field_and_the_title(problems):
     messages = front_matter_problems(problems, "---\n\n---\n")
-    assert messages == ["missing type", "missing title", "missing issues", "missing audience"]
+    assert messages == ["missing type", "missing audience", "missing title: the first line of the body"]
 
 
-@pytest.mark.parametrize("name", ["type", "title", "issues", "audience"])
+@pytest.mark.parametrize("name", ["type", "audience"])
 def test_each_required_field(problems, name):
     assert f"missing {name}" in front_matter_problems(problems, fragment(**{name: None}))
+
+
+@pytest.mark.parametrize("body", ["", "\n", "   \n\nDetails after a blank line.\n"])
+def test_title_must_be_the_first_line_of_the_body(problems, body):
+    assert "missing title: the first line of the body" in front_matter_problems(problems, fragment(body=body))
+
+
+def test_title_with_a_description_passes(problems):
+    assert problems({FRAGMENT: fragment(body="A title\n\nMore details.\n")}) == []
+
+
+@pytest.mark.parametrize("name", ["title", "issues", "breakng"])
+def test_unknown_field_fails(problems, name):
+    messages = front_matter_problems(problems, fragment(**{name: "true"}))
+    assert messages == [f"unknown field '{name}'; allowed fields are type, audience, related, breaking"]
 
 
 def test_unknown_type_fails(problems):
@@ -197,21 +249,38 @@ def test_unknown_audience_fails(problems):
     assert "audience 'everyone'" in front_matter_problems(problems, fragment(audience="everyone"))[0]
 
 
-@pytest.mark.parametrize("issues", ["[acs-1]", "ACS-1", "[ACS-1, 42]"])
-def test_issues_must_be_a_list_of_jira_keys(problems, issues):
-    assert "issues must be a list" in front_matter_problems(problems, fragment(issues=issues))[0]
+@pytest.mark.parametrize("related", ["[acs-1]", "ACS-1", "[ACS-1, 42]", "[]"])
+def test_related_must_be_a_list_of_jira_keys(problems, related):
+    assert "related must be a list" in front_matter_problems(problems, fragment(related=related))[0]
+
+
+def test_related_key_with_a_trailing_newline_fails(problems):
+    messages = front_matter_problems(problems, fragment(related='["ACS-1\\n"]'))
+    assert messages == ["related must be a list of Jira keys, e.g. [ACS-12345]"]
 
 
 def test_breaking_must_be_boolean(problems):
     assert "breaking must be true or false" in front_matter_problems(problems, fragment(breaking="yes please"))[0]
 
 
-def test_breaking_change_needs_a_body(problems):
-    assert "breaking change needs a body" in front_matter_problems(problems, fragment(breaking="true"))[0]
+def test_breaking_change_needs_a_description_after_the_title(problems):
+    messages = front_matter_problems(problems, fragment(breaking="true"))
+    assert messages == ["a breaking change needs a description after the title that explains the migration"]
 
 
-def test_breaking_change_with_a_body_passes(problems):
-    assert problems({FRAGMENT: fragment(breaking="true", body="Set foo=bar.\n")}) == []
+def test_breaking_change_with_a_description_passes(problems):
+    assert problems({FRAGMENT: fragment(breaking="true", body="A title\n\nSet foo=bar.\n")}) == []
+
+
+def test_removed_change_must_set_breaking(problems):
+    messages = front_matter_problems(problems, fragment(type="removed"))
+    assert messages == ["a removed change must set breaking to true or false"]
+
+
+@pytest.mark.parametrize("breaking", ["false", "true"])
+def test_removed_change_with_breaking_set_passes(problems, breaking):
+    body = "A title\n\nUse the new endpoint.\n"
+    assert problems({FRAGMENT: fragment(type="removed", breaking=breaking, body=body)}) == []
 
 
 def test_all_problems_are_reported(problems):
@@ -244,6 +313,13 @@ def test_run_passes_for_a_valid_fragment(repo, run_action):
     code, out = run_action(sha)
     assert code == 0
     assert "1 fragment(s) checked" in out
+
+
+def test_run_reports_a_fragment_that_is_not_utf8(repo, run_action):
+    sha = repo.merge({FRAGMENT: fragment(body="Caf\xe9 title\n").encode("latin-1")})
+    code, out = run_action(sha)
+    assert code == 1
+    assert f"::error file={FRAGMENT}::fragment is not UTF-8 encoded" in out
 
 
 def test_run_reports_invalid_fragments_as_annotations(repo, run_action):
@@ -301,7 +377,7 @@ def test_run_validates_fragments_even_when_the_skip_label_is_set(repo, run_actio
 
 
 def test_run_validates_an_edited_fragment_when_the_skip_label_is_set(repo, run_action):
-    sha = repo.merge({f"{DIR}/ACS-9-old.md": fragment(type="bugfix", issues="[ACS-9]")})
+    sha = repo.merge({f"{DIR}/ACS-9-old.md": fragment(type="bugfix")})
     code, out = run_action(sha, labels=["no-changelog"])
     assert code == 1
     assert f"::error file={DIR}/ACS-9-old.md::type 'bugfix'" in out
@@ -321,7 +397,7 @@ def test_run_reads_fragments_from_the_merge_commit_not_the_working_tree(repo, ru
 
 
 def test_run_checks_a_renamed_fragment_under_its_new_name(repo, run_action):
-    sha = repo.merge({f"{DIR}/ACS-9-old.md": None, f"{DIR}/ACS-9-Renamed.md": fragment(issues="[ACS-9]")})
+    sha = repo.merge({f"{DIR}/ACS-9-old.md": None, f"{DIR}/ACS-9-Renamed.md": fragment()})
     code, out = run_action(sha)
     assert code == 1
     assert f"::error file={DIR}/ACS-9-Renamed.md::file name" in out

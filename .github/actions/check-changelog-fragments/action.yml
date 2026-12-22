@@ -2,8 +2,9 @@ name: check-changelog-fragments
 
 description: >-
   Fail a pull request that adds no changelog fragment, unless it has the skip label, or whose added
-  or changed fragments are not named <JIRA-KEY>-<slug>.md, lack valid front matter (type, title,
-  issues and audience), or mark a breaking change without a description.
+  or changed fragments are not named <JIRA-KEY>-<slug>.md, lack valid front matter (type and
+  audience) or a title on the first line of the body, or mark a breaking change without a
+  description.
 
 inputs:
   directory:
