@@ -394,11 +394,12 @@ jobs:
       # region check-changelog-fragments
       # This repository has no changelog.d, so a pull request here adds no fragment.
       # The depth 1 checkout above also covers fetching the base parent.
-      - name: Test check-changelog-fragments passes when no fragment is required
-        if: github.event_name == 'pull_request'
+      # The skip label is whichever label the pull request already has, since the test cannot add one.
+      - name: Test check-changelog-fragments passes when the pull request has the skip label
+        if: github.event_name == 'pull_request' && toJSON(github.event.pull_request.labels) != '[]'
         uses: $/.github/actions/check-changelog-fragments
         with:
-          require-fragment: "false"
+          skip-label: ${{ github.event.pull_request.labels[0].name }}
 
       - name: Test check-changelog-fragments fails when a required fragment is missing
         id: check-changelog-fragments-missing

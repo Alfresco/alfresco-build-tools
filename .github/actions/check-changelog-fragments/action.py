@@ -3,9 +3,11 @@
 
 Compares the pull request merge commit with its first parent, the base branch. Every added or
 modified fragment must be named <JIRA-KEY>-<slug>.md and have valid front matter, and the pull
-request must add at least one fragment unless REQUIRE_FRAGMENT is false.
+request must add at least one fragment unless it carries the SKIP_LABEL label. Fragments are
+validated either way.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -23,6 +25,7 @@ ISSUE_KEY = re.compile(r"^[A-Z][A-Z0-9]+-[0-9]+$")
 FILE_NAME = re.compile(r"^(?P<key>[A-Z][A-Z0-9]+-[0-9]+)-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 FRONT_MATTER = re.compile(r"\A---[ \t]*\n(.*?)\n?---[ \t]*(?:\n(.*))?\Z", re.DOTALL)
 README = "README.md"
+DEFAULT_SKIP_LABEL = "no-changelog"
 
 Change = Tuple[str, str]
 
@@ -145,17 +148,26 @@ def annotation(problem: Problem) -> str:
     return f"::error{location}::{_escape_data(problem.message)}"
 
 
+def _pull_request_labels(event_path: str) -> List[str]:
+    try:
+        with open(event_path, encoding="utf-8") as event_file:
+            event = json.load(event_file)
+    except (OSError, ValueError) as e:
+        raise ConfigError(f"cannot read the event payload '{event_path}': {e}") from e
+    return [label["name"] for label in event.get("pull_request", {}).get("labels", [])]
+
+
 def _settings(env: Mapping[str, str]) -> Tuple[str, str, bool]:
+    """(merge commit, fragment directory, whether the pull request must add a fragment)."""
     if env.get("GITHUB_EVENT_NAME") != "pull_request":
         # On other events GITHUB_SHA is not a merge commit, so its first parent is not the pull request base.
         raise ConfigError("check-changelog-fragments runs only on pull_request events")
     directory = env.get("CHANGELOG_DIRECTORY", "changelog.d").strip().strip("/")
     if not directory:
         raise ConfigError("directory must name a directory in the repository")
-    require = env.get("REQUIRE_FRAGMENT", "true").strip().lower()
-    if require not in ("true", "false"):
-        raise ConfigError(f"require-fragment must be true or false, got '{require}'")
-    return env["GITHUB_SHA"], directory, require == "true"
+    skip_label = env.get("SKIP_LABEL", DEFAULT_SKIP_LABEL).strip()
+    skipped = bool(skip_label) and skip_label in _pull_request_labels(env.get("GITHUB_EVENT_PATH", ""))
+    return env["GITHUB_SHA"], directory, not skipped
 
 
 def run(env: Mapping[str, str]) -> int:

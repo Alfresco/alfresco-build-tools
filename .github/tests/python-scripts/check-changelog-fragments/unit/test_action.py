@@ -1,3 +1,4 @@
+import json
 import subprocess
 from pathlib import Path
 
@@ -68,9 +69,13 @@ def repo(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def run_action(action_module, capsys):
-    def run(sha, **env):
-        values = {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_SHA": sha}
+def run_action(action_module, capsys, tmp_path):
+    """run(sha, labels=(), **env) runs the action for a pull request that carries the given labels."""
+
+    def run(sha, labels=(), **env):
+        event = tmp_path / "event.json"
+        event.write_text(json.dumps({"pull_request": {"labels": [{"name": name} for name in labels]}}))
+        values = {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_SHA": sha, "GITHUB_EVENT_PATH": str(event)}
         values.update(env)
         code = action_module.run(values)
         return code, capsys.readouterr().out
@@ -255,16 +260,56 @@ def test_run_fails_without_a_fragment(repo, run_action):
     assert "::error::no changelog fragment added" in out
 
 
-def test_run_passes_without_a_fragment_when_not_required(repo, run_action):
+def test_run_passes_without_a_fragment_when_the_default_skip_label_is_set(repo, run_action):
     sha = repo.merge({"pom.xml": "<project/>"})
-    code, out = run_action(sha, REQUIRE_FRAGMENT="false")
+    code, out = run_action(sha, labels=["bug", "no-changelog"])
     assert code == 0
     assert "0 fragment(s) checked" in out
 
 
+def test_run_uses_a_custom_skip_label(repo, run_action):
+    sha = repo.merge({"pom.xml": "<project/>"})
+    code, out = run_action(sha, labels=["skip-changelog"], SKIP_LABEL="skip-changelog")
+    assert code == 0, out
+
+
+def test_run_still_requires_a_fragment_when_another_label_is_set(repo, run_action):
+    sha = repo.merge({"pom.xml": "<project/>"})
+    code, out = run_action(sha, labels=["skip-changelog", "bug"])
+    assert code == 1
+    assert "no changelog fragment added" in out
+
+
+def test_run_skip_label_is_matched_exactly(repo, run_action):
+    sha = repo.merge({"pom.xml": "<project/>"})
+    code, _ = run_action(sha, labels=["no-changelog-needed", "No-Changelog"])
+    assert code == 1
+
+
+def test_run_ignores_labels_when_the_skip_label_is_empty(repo, run_action):
+    sha = repo.merge({"pom.xml": "<project/>"})
+    code, out = run_action(sha, labels=["no-changelog", ""], SKIP_LABEL="")
+    assert code == 1
+    assert "no changelog fragment added" in out
+
+
+def test_run_validates_fragments_even_when_the_skip_label_is_set(repo, run_action):
+    sha = repo.merge({FRAGMENT: fragment(type="bugfix")})
+    code, out = run_action(sha, labels=["no-changelog"])
+    assert code == 1
+    assert f"::error file={FRAGMENT}::type 'bugfix'" in out
+
+
+def test_run_validates_an_edited_fragment_when_the_skip_label_is_set(repo, run_action):
+    sha = repo.merge({f"{DIR}/ACS-9-old.md": fragment(type="bugfix", issues="[ACS-9]")})
+    code, out = run_action(sha, labels=["no-changelog"])
+    assert code == 1
+    assert f"::error file={DIR}/ACS-9-old.md::type 'bugfix'" in out
+
+
 def test_run_ignores_fragments_added_on_the_base_branch(repo, run_action):
     sha = repo.merge({"pom.xml": "<project/>"}, base_files={f"{DIR}/bad.md": "broken"})
-    code, out = run_action(sha, REQUIRE_FRAGMENT="false")
+    code, out = run_action(sha, labels=["no-changelog"])
     assert code == 0, out
 
 
@@ -309,10 +354,18 @@ def test_run_refuses_other_events(run_action):
     assert "pull_request" in out
 
 
-def test_run_rejects_an_invalid_require_fragment(run_action):
-    code, out = run_action("abc", REQUIRE_FRAGMENT="yes")
+def test_run_fails_when_the_event_payload_is_missing(run_action, tmp_path):
+    code, out = run_action("abc", GITHUB_EVENT_PATH=str(tmp_path / "missing.json"))
     assert code == 1
-    assert "require-fragment" in out
+    assert "event payload" in out
+
+
+def test_run_fails_when_the_event_payload_is_not_json(run_action, tmp_path):
+    payload = tmp_path / "bad.json"
+    payload.write_text("not json")
+    code, out = run_action("abc", GITHUB_EVENT_PATH=str(payload))
+    assert code == 1
+    assert "event payload" in out
 
 
 def test_run_rejects_an_empty_directory(run_action):

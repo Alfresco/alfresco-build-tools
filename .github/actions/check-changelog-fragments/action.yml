@@ -1,21 +1,22 @@
 name: check-changelog-fragments
 
 description: >-
-  Fail a pull request that adds no changelog fragment, or whose added or changed fragments are not
-  named <JIRA-KEY>-<slug>.md, lack valid front matter (type, title, issues and audience), or mark
-  a breaking change without a description.
+  Fail a pull request that adds no changelog fragment, unless it has the skip label, or whose added
+  or changed fragments are not named <JIRA-KEY>-<slug>.md, lack valid front matter (type, title,
+  issues and audience), or mark a breaking change without a description.
 
 inputs:
   directory:
     description: Directory, relative to the repository root, that holds the changelog fragments.
     required: false
     default: changelog.d
-  require-fragment:
+  skip-label:
     description: >-
-      Whether the pull request must add a fragment. Set to 'false' for changes without user impact,
-      e.g. from a skip label; fragments the pull request adds or changes are still checked.
+      Pull request label that exempts the pull request from adding a fragment, e.g. for changes
+      without user impact. Fragments the pull request adds or changes are still checked. Set to
+      an empty string to always require a fragment.
     required: false
-    default: "true"
+    default: no-changelog
 
 runs:
   using: composite
@@ -34,5 +35,5 @@ runs:
       shell: bash
       env:
         CHANGELOG_DIRECTORY: ${{ inputs.directory }}
-        REQUIRE_FRAGMENT: ${{ inputs.require-fragment }}
+        SKIP_LABEL: ${{ inputs.skip-label }}
       run: python "${{ github.action_path }}/action.py"

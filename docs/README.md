@@ -588,8 +588,8 @@ Calculate next internal version based on existing tags
 
 ### check-changelog-fragments
 
-Fails a pull request that adds no changelog fragment, or whose fragments are
-invalid. A fragment is a Markdown file in the fragments directory (default
+Fails a pull request that adds no changelog fragment, unless it has the skip
+label, or whose fragments are invalid. A fragment is a Markdown file in the fragments directory (default
 `changelog.d/`) that describes one change; a release job later assembles the
 fragments into the changelog. Each fragment the pull request adds or changes
 must:
@@ -633,9 +633,13 @@ jobs:
       - uses: Alfresco/alfresco-build-tools/.github/actions/check-changelog-fragments@v19.27.2
         with:
           directory: changelog.d # optional, default: changelog.d
-          # optional, default: true
-          require-fragment: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+          skip-label: no-changelog # optional, default: no-changelog
 ```
+
+A pull request that has the `skip-label` label does not need to add a fragment,
+which suits changes without user impact such as dependency bumps or CI changes.
+Fragments the pull request adds or changes are still validated when the label
+is set.
 
 The action only runs on `pull_request` events: it compares the pull request
 merge commit (`GITHUB_SHA`) with its first parent, the base branch, so changes
