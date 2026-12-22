@@ -1,7 +1,7 @@
 [tool.pytest.ini_options]
 testpaths = ["unit"]
 python_files = ["test_*.py"]
-pythonpath = ["..", "../../../actions/changelog-check"]
+pythonpath = ["..", "../../../actions/check-changelog-fragments"]
 markers = [
   "integration: integration tests (require external systems, may be slower)",
   "integration_pollution: integration tests with irreversible side effects (e.g. creating Jira tickets that cannot be deleted)",

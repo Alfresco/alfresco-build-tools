@@ -1,4 +1,4 @@
-name: changelog-check
+name: check-changelog-fragments
 
 description: >-
   Fail a pull request that adds no changelog fragment, or whose added or changed fragments are not

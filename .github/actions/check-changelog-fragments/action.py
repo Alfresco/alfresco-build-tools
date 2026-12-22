@@ -148,7 +148,7 @@ def annotation(problem: Problem) -> str:
 def _settings(env: Mapping[str, str]) -> Tuple[str, str, bool]:
     if env.get("GITHUB_EVENT_NAME") != "pull_request":
         # On other events GITHUB_SHA is not a merge commit, so its first parent is not the pull request base.
-        raise ConfigError("changelog-check runs only on pull_request events")
+        raise ConfigError("check-changelog-fragments runs only on pull_request events")
     directory = env.get("CHANGELOG_DIRECTORY", "changelog.d").strip().strip("/")
     if not directory:
         raise ConfigError("directory must name a directory in the repository")

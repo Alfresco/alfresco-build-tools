@@ -42,7 +42,7 @@ Here follows the list of GitHub Actions topics available in the current document
   - [awf-run-command](#awf-run-command)
   - [cache-stats](#cache-stats)
   - [calculate-next-internal-version](#calculate-next-internal-version)
-  - [changelog-check](#changelog-check)
+  - [check-changelog-fragments](#check-changelog-fragments)
   - [check-pr-description](#check-pr-description)
   - [cloudsmith-auth](#cloudsmith-auth)
   - [cloudsmith-docker-auth](#cloudsmith-docker-auth)
@@ -586,7 +586,7 @@ Calculate next internal version based on existing tags
           next-version: 1.2.3
 ```
 
-### changelog-check
+### check-changelog-fragments
 
 Fails a pull request that adds no changelog fragment, or whose fragments are
 invalid. A fragment is a Markdown file in the fragments directory (default
@@ -626,11 +626,11 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
 jobs:
-  changelog-check:
+  check-changelog-fragments:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Alfresco/alfresco-build-tools/.github/actions/changelog-check@v19.27.2
+      - uses: Alfresco/alfresco-build-tools/.github/actions/check-changelog-fragments@v19.27.2
         with:
           directory: changelog.d # optional, default: changelog.d
           # optional, default: true
