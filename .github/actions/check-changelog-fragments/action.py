@@ -24,7 +24,7 @@ AUDIENCES = ["public", "internal"]
 REQUIRED_FIELDS = ["type", "audience"]
 FIELDS = REQUIRED_FIELDS + ["related", "breaking"]
 ISSUE_KEY = re.compile(r"[A-Z][A-Z0-9]+-[0-9]+")
-FILE_NAME = re.compile(r"(?P<key>[A-Z][A-Z0-9]+-[0-9]+)-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+FILE_NAME = re.compile(ISSUE_KEY.pattern + r"-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 FRONT_MATTER = re.compile(r"\A---[ \t]*\n(?:(.*?)\n)?---[ \t]*(?:\n(.*))?\Z", re.DOTALL)
 README = "README.md"
 FORMAT_SPEC_URL = (
@@ -44,13 +44,6 @@ class Change(NamedTuple):
 class Problem:
     message: str
     path: str | None = None
-
-
-@dataclass(frozen=True)
-class Settings:
-    sha: str
-    directory: str
-    require_fragment: bool
 
 
 class ConfigError(ValueError):
@@ -185,12 +178,11 @@ def _check_fragment(path: str, text: str) -> list[Problem]:
     return [Problem(error, path) for error in errors]
 
 
-def _check_fragments(
-    fragments: list[Change], read: Callable[[str], str], directory: str, require_fragment: bool
-) -> list[Problem]:
+def check(changes: list[Change], read: Callable[[str], str], directory: str, require_fragment: bool) -> list[Problem]:
+    """Return every problem with the changed fragments; an empty list means the pull request passes."""
     problems = []
     added_any = False
-    for status, path in fragments:
+    for status, path in fragment_changes(changes, directory):
         if PurePosixPath(path).parent != PurePosixPath(directory):
             problems.append(Problem(f"fragments go directly in {directory}/, not in a subdirectory", path))
             continue
@@ -207,11 +199,6 @@ def _check_fragments(
             Problem(f"no changelog fragment added: add {directory}/<JIRA-KEY>-<slug>.md (see {FORMAT_SPEC_URL})")
         )
     return problems
-
-
-def check(changes: list[Change], read: Callable[[str], str], directory: str, require_fragment: bool) -> list[Problem]:
-    """Return every problem with the changed fragments; an empty list means the pull request passes."""
-    return _check_fragments(fragment_changes(changes, directory), read, directory, require_fragment)
 
 
 def _escape_data(value: str) -> str:
@@ -237,7 +224,8 @@ def _pull_request_labels(event_path: str) -> list[str]:
     return [label["name"] for label in event.get("pull_request", {}).get("labels", [])]
 
 
-def _settings(env: Mapping[str, str]) -> Settings:
+def _settings(env: Mapping[str, str]) -> tuple[str, str, bool]:
+    """Return the merge commit sha, the fragments directory and whether a fragment is required."""
     if env.get("GITHUB_EVENT_NAME") != "pull_request":
         # On other events GITHUB_SHA is not a merge commit, so its first parent is not the pull request base.
         raise ConfigError("check-changelog-fragments runs only on pull_request events")
@@ -246,16 +234,16 @@ def _settings(env: Mapping[str, str]) -> Settings:
         raise ConfigError("directory must name a directory in the repository")
     skip_label = env.get("SKIP_LABEL", DEFAULT_SKIP_LABEL).strip()
     skipped = bool(skip_label) and skip_label in _pull_request_labels(env.get("GITHUB_EVENT_PATH", ""))
-    return Settings(sha=env["GITHUB_SHA"], directory=directory, require_fragment=not skipped)
+    return env["GITHUB_SHA"], directory, not skipped
 
 
 def _check_pull_request(env: Mapping[str, str]) -> tuple[list[Problem], int]:
     """Return the problems with the pull request's fragments and how many fragments were checked."""
-    settings = _settings(env)
-    ensure_parent(settings.sha)
-    fragments = fragment_changes(list_changes(settings.sha, settings.directory), settings.directory)
-    problems = _check_fragments(fragments, read_at(settings.sha), settings.directory, settings.require_fragment)
-    return problems, len(fragments)
+    sha, directory, require_fragment = _settings(env)
+    ensure_parent(sha)
+    changes = list_changes(sha, directory)
+    problems = check(changes, read_at(sha), directory, require_fragment)
+    return problems, len(fragment_changes(changes, directory))
 
 
 def run(env: Mapping[str, str]) -> int:

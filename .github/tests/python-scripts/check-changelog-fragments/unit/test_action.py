@@ -176,17 +176,17 @@ def test_problems_name_the_file(problems):
     assert problems({FRAGMENT: "no front matter"})[0].path == FRAGMENT
 
 
-def test_crlf_line_endings_pass(problems):
-    text = fragment(breaking="true", body="A title\n\nSet foo=bar.\n").replace("\n", "\r\n")
+@pytest.mark.parametrize(
+    "text",
+    [
+        fragment(breaking="true", body="A title\n\nSet foo=bar.\n").replace("\n", "\r\n"),
+        "\ufeff" + fragment(),
+        "\ufeff" + fragment().replace("\n", "\r\n"),
+    ],
+    ids=["crlf", "bom", "bom-crlf"],
+)
+def test_bom_and_crlf_pass(problems, text):
     assert problems({FRAGMENT: text}) == []
-
-
-def test_utf8_bom_passes(problems):
-    assert problems({FRAGMENT: "\ufeff" + fragment()}) == []
-
-
-def test_bom_with_crlf_passes(problems):
-    assert problems({FRAGMENT: "\ufeff" + fragment().replace("\n", "\r\n")}) == []
 
 
 def test_front_matter_with_no_lines_reports_missing_fields(problems):
@@ -241,12 +241,9 @@ def test_unknown_field_fails(problems, name):
     assert messages == [f"unknown field '{name}'; allowed fields are type, audience, related, breaking"]
 
 
-def test_unknown_type_fails(problems):
-    assert "type 'bugfix'" in front_matter_problems(problems, fragment(type="bugfix"))[0]
-
-
-def test_unknown_audience_fails(problems):
-    assert "audience 'everyone'" in front_matter_problems(problems, fragment(audience="everyone"))[0]
+@pytest.mark.parametrize("name, value", [("type", "bugfix"), ("audience", "everyone")])
+def test_unknown_enum_value_fails(problems, name, value):
+    assert f"{name} '{value}'" in front_matter_problems(problems, fragment(**{name: value}))[0]
 
 
 @pytest.mark.parametrize("related", ["[acs-1]", "ACS-1", "[ACS-1, 42]", "[]"])

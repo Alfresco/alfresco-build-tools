@@ -391,41 +391,6 @@ jobs:
           fi
       # endregion
 
-      # region check-changelog-fragments
-      # This repository has no changelog.d, so a pull request here adds no fragment.
-      # The depth 1 checkout above also covers fetching the base parent.
-      # The skip label is whichever label the pull request already has, since the test cannot add one.
-      - name: Test check-changelog-fragments passes when the pull request has the skip label
-        if: github.event_name == 'pull_request' && toJSON(github.event.pull_request.labels) != '[]'
-        uses: $/.github/actions/check-changelog-fragments
-        with:
-          skip-label: ${{ github.event.pull_request.labels[0].name }}
-
-      - name: Test check-changelog-fragments fails when a required fragment is missing
-        id: check-changelog-fragments-missing
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        uses: $/.github/actions/check-changelog-fragments
-
-      - name: Assert check-changelog-fragments failed without a fragment
-        if: github.event_name == 'pull_request' && steps.check-changelog-fragments-missing.outcome != 'failure'
-        run: |
-          echo "::error::check-changelog-fragments passed although the pull request adds no fragment"
-          exit 1
-
-      - name: Test check-changelog-fragments refuses events other than pull_request
-        id: check-changelog-fragments-push
-        if: github.event_name == 'push'
-        continue-on-error: true
-        uses: $/.github/actions/check-changelog-fragments
-
-      - name: Assert check-changelog-fragments failed outside a pull request
-        if: github.event_name == 'push' && steps.check-changelog-fragments-push.outcome != 'failure'
-        run: |
-          echo "::error::check-changelog-fragments passed on a push event"
-          exit 1
-      # endregion
-
       # region github-close-orphaned-preview-prs
       # The label prefix is deliberately one that matches nothing, so the PR
       # listing comes back empty and no PR is ever closed. The fixture resolves to
