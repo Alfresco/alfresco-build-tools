@@ -616,10 +616,7 @@ Optional details, linked from the changelog entry.
 ```
 
 The `README.md` of the directory is ignored. Each problem is reported as an
-annotation on the fragment. The
-[action README](../.github/actions/check-changelog-fragments/README.md) is the
-full format spec, with the meaning of each type and audience and the rules for
-breaking changes.
+annotation on the fragment.
 
 ```yaml
 name: Changelog
