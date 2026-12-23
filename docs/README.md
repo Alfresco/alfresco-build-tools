@@ -143,6 +143,7 @@ Here follows the list of GitHub Actions topics available in the current document
   - [setup-updatecli](#setup-updatecli)
   - [sonar-scan-on-built-project](#sonar-scan-on-built-project)
   - [sonar-scanner](#sonar-scanner)
+  - [update-angular](#update-angular)
   - [update-deployment-runtime-versions](#update-deployment-runtime-versions)
   - [update-pom-to-next-pre-release](#update-pom-to-next-pre-release)
   - [update-project-base-tag](#update-project-base-tag)
@@ -159,9 +160,12 @@ Here follows the list of GitHub Actions topics available in the current document
   - [reusable-release](#reusable-release)
   - [resolve-terraform-version](#resolve-terraform-version)
   - [terraform](#terraform)
+  - [update-angular-nx](#update-angular-nx)
 - [GitHub Agentic Workflows provided by us](#github-agentic-workflows-provided-by-us)
   - [General Introduction](#general-introduction)
   - [supply-chain-review](#supply-chain-review)
+  - [update-angular-triage](#update-angular-triage)
+  - [update-angular-parse-assist](#update-angular-parse-assist)
 - [Cookbook](#cookbook)
   - [Conditional job/step depending on PR labels](#conditional-jobstep-depending-on-pr-labels)
   - [Serialize pull request builds](#serialize-pull-request-builds)
@@ -3492,6 +3496,16 @@ Run Sonar Scanner to load JaCoCo report on SonarCloud.
 
 sonar-host-url and sonar-organization are optional inputs. If not provided, the default values will be used.
 
+### update-angular
+
+A collection of composite actions and scripts used by the
+[update-angular-nx](#update-angular-nx) reusable workflows. They are internal to
+those workflows and are not meant to be used on their own.
+
+See
+[update-angular](https://github.com/Alfresco/alfresco-build-tools/tree/master/.github/actions/update-angular)
+for more details.
+
 ### update-deployment-runtime-versions
 
 For more information, see
@@ -4015,6 +4029,110 @@ string, is returned unchanged.
 See the dedicated [terraform](terraform.md) for more information on the reusable
 workflows provided by us.
 
+### update-angular-nx
+
+Updates an Nx and pnpm Angular workspace to the next Angular major version and
+opens a pull request with the result. The workflow updates Nx, the Angular
+packages and their peer dependencies, runs the migrations, cleans the pnpm
+overrides, then builds, lints and tests the affected projects. A deterministic
+triage classifies the failures and reports them in the pull request.
+
+The workflow only runs from `base-branch`. The caller file must be
+`.github/workflows/update-angular-nx.yml`: the triage agentic workflows check
+that the run they analyze comes from it.
+
+```yaml
+name: "Update Angular and Nx"
+
+on:
+  workflow_dispatch:
+    inputs:
+      angular-major:
+        description: "Target Angular major version (the next major, e.g. 22)"
+        required: true
+        type: string
+      escalation-budget:
+        description: "Maximum number of failures escalated to a human"
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  update:
+    uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-update-angular-nx.yml@v19.27.3
+    with:
+      angular-major: ${{ inputs.angular-major }}
+      escalation-budget: ${{ inputs.escalation-budget }}
+      git-user: ${{ vars.GIT_USERNAME }}
+      git-email: ${{ vars.GIT_EMAIL }}
+      github-app-client-id: ${{ vars.GH_APP_CLIENT_ID }}
+      base-branch: develop # optional, default: develop
+      node-version-file: .nvmrc # optional, default: .nvmrc
+      # optional, default: --max-old-space-size=5120
+      node-options: --max-old-space-size=5120
+      # optional, NX_BASE holds the commit the update starts from
+      build-command: pnpm nx affected -t build --base="$NX_BASE"
+      # optional, NX_BASE holds the commit the update starts from
+      lint-command: pnpm nx affected -t lint --base="$NX_BASE"
+      # optional, Nx projects left out of the unit tests
+      test-exclude: cli,stories
+      # optional, PROJECT holds the project name
+      test-command: pnpm nx run "$PROJECT":test
+      # optional, runs for projects that define a test-zoneless target
+      zoneless-test-command: pnpm nx run "$PROJECT":test-zoneless
+      stage-timeout-minutes: 90 # optional, default: 90
+      build-timeout-minutes: 90 # optional, default: 90
+      lint-timeout-minutes: 60 # optional, default: 60
+      test-timeout-minutes: 60 # optional, default: 60
+      # optional, default: the bundled triage-config.json
+      triage-config-file: .github/update-angular/triage-config.json
+    secrets:
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      GIT_COMMIT_SIGNING_PRIVATE_KEY: ${{ secrets.GIT_COMMIT_SIGNING_PRIVATE_KEY }}
+```
+
+The GitHub App pushes the update branch and opens the pull request. The commits
+are signed with the GPG key right before they are pushed. The workflow sets up
+pnpm and Node.js itself; pnpm takes its version from the `packageManager` field
+of `package.json`.
+
+The triage dispatches the
+[update-angular-triage](#update-angular-triage) and
+[update-angular-parse-assist](#update-angular-parse-assist) agentic workflows,
+which must be installed in the repository.
+
+Reviewers drive the triage agents with `/update-angular` comments on the pull
+request. The caller file must be
+`.github/workflows/update-angular-nx-feedback.yml`:
+
+```yaml
+name: "Update Angular and Nx: feedback"
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: write
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  feedback:
+    uses: Alfresco/alfresco-build-tools/.github/workflows/reusable-update-angular-feedback.yml@v19.27.3
+```
+
 ## GitHub Agentic Workflows provided by us
 
 ### General Introduction
@@ -4111,6 +4229,30 @@ jobs:
 
             The analysis will check for vulnerabilities, typosquatting, maintainer takeovers, and other supply chain risks.
 ```
+
+### update-angular-triage
+
+A GitHub Agentic Workflow dispatched by the
+[update-angular-nx](#update-angular-nx) workflow for each triage batch. It
+explains the breaking changes behind the failures of the batch and the possible
+fixes, and posts them as a comment on the update pull request.
+
+```bash
+gh aw add https://github.com/Alfresco/alfresco-build-tools/blob/master/.github/workflows/update-angular-triage.md
+```
+
+### update-angular-parse-assist
+
+A GitHub Agentic Workflow dispatched by the
+[update-angular-nx](#update-angular-nx) workflow for failure output the
+deterministic triage could not parse. It extracts the failures and proposes how
+to parse that output shape.
+
+```bash
+gh aw add https://github.com/Alfresco/alfresco-build-tools/blob/master/.github/workflows/update-angular-parse-assist.md
+```
+
+Both workflows need the `COPILOT_GITHUB_TOKEN` secret.
 
 ## Cookbook
 
