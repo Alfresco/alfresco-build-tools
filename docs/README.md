@@ -3502,9 +3502,8 @@ A collection of composite actions and scripts used by the
 [update-angular-nx](#update-angular-nx) reusable workflows. They are internal to
 those workflows and are not meant to be used on their own.
 
-See
-[update-angular](https://github.com/Alfresco/alfresco-build-tools/tree/master/.github/actions/update-angular)
-for more details.
+They live in `.github/actions/update-angular`, with their scripts in
+`.github/actions/update-angular/scripts`.
 
 ### update-deployment-runtime-versions
 
