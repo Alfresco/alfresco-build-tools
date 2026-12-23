@@ -1,0 +1,43 @@
+name: "List test projects"
+description: "List the projects affected since NX_BASE that have unit tests, as a matrix for the test jobs"
+inputs:
+  exclude:
+    description: "Comma separated Nx projects to leave out of the matrix"
+    required: false
+    default: "cli,stories,eslint-angular"
+  node-version-file:
+    description: "File with the Node.js version, relative to the checkout"
+    required: false
+    default: ".nvmrc"
+outputs:
+  matrix:
+    description: "JSON matrix with one entry per project, flagging the projects that define a test-zoneless target"
+    value: ${{ steps.matrix.outputs.matrix }}
+  hasProjects:
+    description: "Whether any affected project has unit tests"
+    value: ${{ steps.matrix.outputs.hasProjects }}
+runs:
+  using: "composite"
+  steps:
+    - name: Setup environment
+      uses: $/.github/actions/update-angular/setup
+      with:
+        node-version-file: ${{ inputs.node-version-file }}
+    - name: List projects
+      id: matrix
+      shell: bash
+      env:
+        EXCLUDE: ${{ inputs.exclude }}
+      run: |
+        : "${NX_BASE:?NX_BASE is required}"
+        PROJECTS=$(pnpm -s exec nx show projects --affected --base="$NX_BASE" --withTarget=test ${EXCLUDE:+--exclude="$EXCLUDE"} --json)
+        ZONELESS_PROJECTS=$(pnpm nx show projects --withTarget=test-zoneless --json | jq -r '.[]')
+        MATRIX=$(echo "$PROJECTS" | jq -c --arg zoneless "$ZONELESS_PROJECTS" '($zoneless | split("\n")) as $zonelessProjects | map({ project: ., "zoneless": (. as $project | $zonelessProjects | index($project) != null) })')
+        echo "Matrix: $MATRIX"
+
+        if [ "$MATRIX" = "[]" ]; then
+          echo "hasProjects=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "hasProjects=true" >> "$GITHUB_OUTPUT"
+        fi
+        echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
