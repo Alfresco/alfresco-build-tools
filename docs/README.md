@@ -498,9 +498,8 @@ available via pre-commit as well.
 
 Builds a [Keep a Changelog](https://keepachangelog.com/) style `CHANGELOG.md`
 section for a release from changelog fragments. A fragment is a Markdown file
-named `<JIRA-KEY>-<slug>.md` in a `changelog.d/` directory that describes one
-change. The format is described in the
-[check-changelog-fragments README](../.github/actions/check-changelog-fragments/README.md):
+named `<JIRA-KEY>-<slug>.md` in a `changelog.d/` directory. It describes one
+change:
 
 ```markdown
 ---
@@ -517,8 +516,8 @@ Optional description. It goes into the release notes of the version.
 The first line after the front matter is the title, which becomes the changelog
 entry. The entry lists the Jira key from the file name, then the `related` keys.
 
-`README.md` and `CHANGELOG.md` in a fragment directory are not fragments, so the
-changelog can live next to its fragments.
+Write the changelog to its own directory, not to a fragment directory:
+`changelog-directory` must differ from every directory in `sources`.
 
 The action writes three things to `changelog-directory`:
 
@@ -538,7 +537,7 @@ section.
 The action only writes files: commit them in a later step if needed. A missing
 or invalid fragment fails the action before any file is written.
 
-Single repository, with the changelog next to `changelog.d/`:
+Single repository, with the changelog in the repository root:
 
 ```yaml
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
