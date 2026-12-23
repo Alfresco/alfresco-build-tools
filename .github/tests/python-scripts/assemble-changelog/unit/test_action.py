@@ -1,3 +1,4 @@
+import re
 import textwrap
 from datetime import date
 from pathlib import Path
@@ -37,8 +38,9 @@ def release_headings(changelog: str) -> list:
 PREVIEW_27_1 = "_Preview of 27.1.0. Replaced by the final section when 27.1.0 is released._"
 
 
-def fragment_text(type="fixed", title="A fix", issues="[ACS-10]", audience="public", body="", extra=""):
-    return f"---\ntype: {type}\ntitle: {title}\nissues: {issues}\naudience: {audience}\n{extra}---\n{body}"
+def fragment_text(type="fixed", title="A fix", audience="public", description="", extra=""):
+    below_title = f"\n{description}" if description else ""
+    return f"---\ntype: {type}\naudience: {audience}\n{extra}---\n{title}\n{below_title}"
 
 
 def write_fragments(directory: Path, files: dict) -> Path:
@@ -63,7 +65,7 @@ def fragment(action_module):
         issues=("ACS-10",),
         audience="public",
         breaking=False,
-        body="",
+        description="",
         source=COMMUNITY,
     ):
         return action_module.Fragment(
@@ -74,7 +76,7 @@ def fragment(action_module):
             issues=tuple(issues),
             audience=audience,
             breaking=breaking,
-            body=body,
+            description=description,
         )
 
     return make
@@ -107,8 +109,8 @@ def test_final_version_of_an_alpha(release):
     assert release("27.1.0-A.4", "2026-12-13").final_version == "27.1.0"
 
 
-def test_title(release):
-    assert release("27.1.0-A.4", "2026-12-13").title == "27.1.0-A.4 - 2026-12-13"
+def test_heading(release):
+    assert release("27.1.0-A.4", "2026-12-13").heading == "27.1.0-A.4 - 2026-12-13"
 
 
 def test_github_anchor(action_module):
@@ -126,11 +128,12 @@ def test_parse_fragment(action_module):
     text = textwrap.dedent("""\
         ---
         type: fixed
-        title: Folder listings return the correct `totalItems`
-        issues: [ACS-13428]
         audience: public
+        related: [MNT-24567, ACS-13400]
         breaking: false
         ---
+        Folder listings return the correct `totalItems`
+
         Body line one.
 
         Body line two.
@@ -143,10 +146,10 @@ def test_parse_fragment(action_module):
         path="changelog.d/ACS-13428-x.md",
         type="fixed",
         title="Folder listings return the correct `totalItems`",
-        issues=("ACS-13428",),
+        issues=("ACS-13428", "MNT-24567", "ACS-13400"),
         audience="public",
         breaking=False,
-        body="Body line one.\n\nBody line two.",
+        description="Body line one.\n\nBody line two.",
     )
 
 
@@ -161,14 +164,19 @@ def test_breaking_defaults_to_false(action_module):
         ("just text", "no front matter"),
         ("---\n[unclosed\n---\n", "not valid YAML"),
         ("---\n- a list\n---\n", "must be a mapping"),
-        ("---\ntype: added\nissues: [ACS-1]\naudience: public\n---\n", "missing title"),
-        ("---\n---\n", "missing type, title, issues, audience"),
+        ("---\ntype: added\naudience: public\n---\n", "missing title"),
+        ("---\ntype: added\naudience: public\n---\n\nTitle on the second line\n", "missing title"),
+        ("---\n---\n", "missing type, audience"),
         (fragment_text(type="improved"), "type 'improved' is not one of"),
         (fragment_text(audience="all"), "audience 'all' is not one of"),
-        (fragment_text(issues="[acs1]"), "issues must be a list of Jira keys"),
-        (fragment_text(issues="ACS-1"), "issues must be a list of Jira keys"),
+        (fragment_text(extra="related: [acs1]\n"), "related must be a list of Jira keys"),
+        (fragment_text(extra="related: ACS-1\n"), "related must be a list of Jira keys"),
+        (fragment_text(extra="related: []\n"), "related must be a list of Jira keys"),
         (fragment_text(extra="breaking: maybe\n"), "breaking must be true or false"),
-        (fragment_text(extra="breaking: true\n"), "a breaking change needs a body"),
+        (fragment_text(extra="breaking: true\n"), "a breaking change needs a description"),
+        (fragment_text(extra="breakng: true\n"), "unknown field 'breakng'; allowed fields are"),
+        (fragment_text(extra="issues: [ACS-1]\n"), "unknown field 'issues'"),
+        (fragment_text(type="removed"), "a removed change must set breaking"),
     ],
 )
 def test_invalid_fragments_name_the_file(action_module, text, message):
@@ -177,12 +185,49 @@ def test_invalid_fragments_name_the_file(action_module, text, message):
     assert str(error.value).startswith(f"{COMMUNITY}/changelog.d/ACS-1-t.md: ")
 
 
+def test_the_issue_comes_from_the_file_name_and_related_is_optional(action_module):
+    parsed = action_module.parse_fragment(COMMUNITY, "changelog.d/MNT-7-x.md", fragment_text())
+
+    assert parsed.issues == ("MNT-7",)
+
+
+def test_related_repeating_the_file_name_key_is_listed_once(action_module):
+    text = fragment_text(extra="related: [ACS-1, ACS-2]\n")
+
+    parsed = action_module.parse_fragment(COMMUNITY, "changelog.d/ACS-1-x.md", text)
+
+    assert parsed.issues == ("ACS-1", "ACS-2")
+
+
+@pytest.mark.parametrize("name", ["notes.md", "acs-1-x.md", "ACS-1.md", "ACS-1-Not_Kebab.md"])
+def test_file_name_must_be_jira_key_and_slug(action_module, name):
+    with pytest.raises(action_module.ChangelogError, match=r"does not match <JIRA-KEY>-<slug>\.md"):
+        action_module.parse_fragment(COMMUNITY, f"changelog.d/{name}", fragment_text())
+
+
+@pytest.mark.parametrize("breaking", [True, False])
+def test_removed_with_breaking_set_either_way_is_valid(action_module, breaking):
+    text = fragment_text(type="removed", description="Migrate.", extra=f"breaking: {str(breaking).lower()}\n")
+
+    parsed = action_module.parse_fragment(COMMUNITY, "changelog.d/ACS-1-x.md", text)
+
+    assert parsed.breaking is breaking
+
+
+def test_parse_fragment_accepts_crlf_and_a_byte_order_mark(action_module):
+    text = "\ufeff" + fragment_text(title="Windows title", description="Details.").replace("\n", "\r\n")
+
+    parsed = action_module.parse_fragment(COMMUNITY, "changelog.d/ACS-1-x.md", text)
+
+    assert (parsed.title, parsed.description) == ("Windows title", "Details.")
+
+
 def test_read_fragments_skips_readme_and_changelog(action_module, tmp_path):
     directory = write_fragments(
         tmp_path / "changelog.d",
         {
-            "ACS-2-b.md": fragment_text(issues="[ACS-2]"),
-            "ACS-1-a.md": fragment_text(issues="[ACS-1]"),
+            "ACS-2-b.md": fragment_text(),
+            "ACS-1-a.md": fragment_text(),
             "CHANGELOG.md": "# Changelog\n",
             "notes.txt": "not markdown",
         },
@@ -192,6 +237,14 @@ def test_read_fragments_skips_readme_and_changelog(action_module, tmp_path):
 
     assert [f.path for f in fragments] == ["changelog.d/ACS-1-a.md", "changelog.d/ACS-2-b.md"]
     assert {f.source for f in fragments} == {COMMUNITY}
+
+
+def test_read_fragments_rejects_a_file_that_is_not_utf8(action_module, tmp_path):
+    directory = write_fragments(tmp_path / "changelog.d", {})
+    (directory / "ACS-1-x.md").write_bytes(fragment_text(title="Caf\u00e9").encode("latin-1"))
+
+    with pytest.raises(action_module.ChangelogError, match="ACS-1-x.md: .*UTF-8"):
+        action_module.read_fragments(action_module.Source(COMMUNITY, directory))
 
 
 def test_read_fragments_rejects_a_missing_directory(action_module, tmp_path):
@@ -204,7 +257,7 @@ def test_read_fragments_rejects_a_missing_directory(action_module, tmp_path):
 
 def test_alpha_on_a_new_changelog(assemble, fragment):
     result = assemble(
-        "27.1.0-A.4", "2026-12-13", [fragment(issues=["ACS-13428"], title="Listing fix", body="Details.")]
+        "27.1.0-A.4", "2026-12-13", [fragment(issues=["ACS-13428"], title="Listing fix", description="Details.")]
     )
 
     assert result.changelog == (
@@ -301,6 +354,15 @@ def test_rerunning_a_version_replaces_its_section(assemble, fragment):
     assert "- Second (ACS-10)" in second.changelog
 
 
+def test_rerunning_a_ga_keeps_its_entries_and_its_released_record(assemble, fragment):
+    first = assemble("27.1.0", "2027-01-20", [fragment()])
+
+    second = assemble("27.1.0", "2027-01-21", [fragment()], first.changelog, first.released)
+
+    assert "- A fix (ACS-10)" in second.changelog
+    assert second.released == first.released == {"27.1.0": {COMMUNITY: ["changelog.d/ACS-10-x.md"]}}
+
+
 def test_skips_released_and_internal_fragments(assemble, fragment):
     fragments = [
         fragment(path="changelog.d/ACS-2-z.md", issues=["ACS-2"], title="Already shipped"),
@@ -335,7 +397,7 @@ def test_orders_by_type_then_breaking_then_issue_key(assemble, fragment):
         fragment(type="fixed", issues=["ACS-10"], title="Fix ten"),
         fragment(type="fixed", issues=["ACS-9"], title="Fix nine"),
         fragment(type="added", issues=["ACS-7"], title="Add"),
-        fragment(type="fixed", issues=["ACS-80"], title="Fix breaking", breaking=True, body="Migrate."),
+        fragment(type="fixed", issues=["ACS-80"], title="Fix breaking", breaking=True, description="Migrate."),
     ]
 
     changelog = assemble("27.1.0-A.4", "2026-12-13", fragments).changelog
@@ -348,14 +410,25 @@ def test_orders_by_type_then_breaking_then_issue_key(assemble, fragment):
 
 
 def test_entry_with_several_issues(assemble, fragment):
-    with_body = fragment(issues=["ACS-10", "MNT-20"], title="Both", body="Details.")
-    without_body = fragment(issues=["ACS-11", "MNT-21"], title="Plain")
+    with_description = fragment(issues=["ACS-10", "MNT-20"], title="Both", description="Details.")
+    without_description = fragment(issues=["ACS-11", "MNT-21"], title="Plain")
 
-    changelog = assemble("27.1.0", "2027-01-20", [with_body, without_body]).changelog
+    changelog = assemble("27.1.0", "2027-01-20", [with_description, without_description]).changelog
 
     anchor = "release-notes/27.1.0.md#acs-10-mnt-20-both"
     assert f"- Both ([ACS-10]({anchor}), [MNT-20]({anchor}))\n" in changelog
     assert "- Plain (ACS-11, MNT-21)\n" in changelog
+
+
+def test_same_issue_and_title_in_two_sources_link_to_their_own_notes(assemble, fragment):
+    community = fragment(description="Community details.")
+    enterprise = fragment(description="Enterprise details.", source=ENTERPRISE)
+
+    result = assemble("27.1.0", "2027-01-20", [community, enterprise])
+
+    notes = "release-notes/27.1.0.md"
+    assert f"- A fix ([ACS-10]({notes}#acs-10-a-fix))\n- A fix ([ACS-10]({notes}#acs-10-a-fix-1))\n" in result.changelog
+    assert result.release_notes.index("Community details.") < result.release_notes.index("Enterprise details.")
 
 
 def test_release_without_changes(assemble):
@@ -365,7 +438,7 @@ def test_release_without_changes(assemble):
 
 
 def test_a_linked_alpha_heading_is_replaced_by_the_ga(assemble, fragment):
-    alpha = assemble("27.1.0-A.4", "2026-12-13", [fragment(body="Details.")])
+    alpha = assemble("27.1.0-A.4", "2026-12-13", [fragment(description="Details.")])
 
     ga = assemble("27.1.0", "2027-01-20", [], alpha.changelog)
 
@@ -374,7 +447,7 @@ def test_a_linked_alpha_heading_is_replaced_by_the_ga(assemble, fragment):
 
 
 def test_a_linked_ga_heading_is_kept_by_the_next_alpha(assemble, fragment):
-    ga = assemble("27.1.0", "2027-01-20", [fragment(body="Details.")])
+    ga = assemble("27.1.0", "2027-01-20", [fragment(description="Details.")])
 
     alpha = assemble("27.2.0-A.1", "2027-02-01", [], ga.changelog)
 
@@ -382,8 +455,9 @@ def test_a_linked_ga_heading_is_kept_by_the_next_alpha(assemble, fragment):
     assert alpha.changelog.index("27.2.0-A.1 - ") < alpha.changelog.index("[27.1.0]")
 
 
-def test_other_level_two_headings_in_the_header_are_kept(assemble):
-    changelog = "# Changelog\n\n## How to read this file\n\nText.\n"
+@pytest.mark.parametrize("heading", ["## How to read this file", "## 2027 support policy", "## 1. Versioning"])
+def test_other_level_two_headings_in_the_header_are_kept(assemble, heading):
+    changelog = f"# Changelog\n\n{heading}\n\nText.\n"
 
     result = assemble("27.1.0-A.4", "2026-12-13", [], changelog)
 
@@ -404,11 +478,12 @@ def packaging(tmp_path, monkeypatch):
     (changelog_dir / "released.yml").write_text(yaml.safe_dump({"26.3.0": {COMMUNITY: ["changelog.d/ACS-2-z.md"]}}))
     (notes / "27.1.0-A.3.md").write_text("old alpha notes")
     (notes / "26.3.0.md").write_text("ga notes")
+    (notes / "README.md").write_text("not release notes")
     community = write_fragments(
         tmp_path / "community" / "changelog.d",
         {
-            "ACS-10-x.md": fragment_text(body="Details.\n"),
-            "ACS-2-z.md": fragment_text(type="added", title="Shipped", issues="[ACS-2]"),
+            "ACS-10-x.md": fragment_text(description="Details.\n"),
+            "ACS-2-z.md": fragment_text(type="added", title="Shipped"),
         },
     )
     return changelog_dir, community
@@ -436,7 +511,7 @@ def test_alpha_writes_its_notes_and_removes_the_previous_alpha_notes(action_modu
     )
 
     notes = changelog_dir / "release-notes"
-    assert sorted(p.name for p in notes.iterdir()) == ["26.3.0.md", "27.1.0-A.4.md"]
+    assert sorted(p.name for p in notes.iterdir()) == ["26.3.0.md", "27.1.0-A.4.md", "README.md"]
     changelog = (changelog_dir / "CHANGELOG.md").read_text()
     assert "- A fix ([ACS-10](release-notes/27.1.0-A.4.md#acs-10-a-fix))" in changelog
     assert "Shipped" not in changelog.split("## [26.3.0]")[0]
@@ -452,7 +527,7 @@ def test_ga_removes_alpha_notes_and_records_released_fragments(action_module, pa
     )
 
     notes = changelog_dir / "release-notes"
-    assert sorted(p.name for p in notes.iterdir()) == ["26.3.0.md", "27.1.0.md"]
+    assert sorted(p.name for p in notes.iterdir()) == ["26.3.0.md", "27.1.0.md", "README.md"]
     released_text = (changelog_dir / "released.yml").read_text()
     assert released_text.startswith("# "), "released.yml keeps its explanatory comment"
     assert yaml.safe_load(released_text)["27.1.0"] == {COMMUNITY: ["changelog.d/ACS-10-x.md"]}
@@ -460,14 +535,14 @@ def test_ga_removes_alpha_notes_and_records_released_fragments(action_module, pa
 
 def test_release_without_notes_writes_none(action_module, packaging, settings, tmp_path):
     changelog_dir, _ = packaging
-    plain = write_fragments(tmp_path / "plain" / "changelog.d", {"ACS-30-p.md": fragment_text(issues="[ACS-30]")})
+    plain = write_fragments(tmp_path / "plain" / "changelog.d", {"ACS-30-p.md": fragment_text()})
 
     written = action_module.update_files(
         settings("27.1.0-A.4", "2026-12-13", changelog_dir, [action_module.Source(COMMUNITY, plain)])
     )
 
     assert written[1] is None
-    assert sorted(p.name for p in (changelog_dir / "release-notes").iterdir()) == ["26.3.0.md"]
+    assert sorted(p.name for p in (changelog_dir / "release-notes").iterdir()) == ["26.3.0.md", "README.md"]
 
 
 def test_reads_every_source(action_module, packaging, settings, tmp_path):
@@ -475,7 +550,7 @@ def test_reads_every_source(action_module, packaging, settings, tmp_path):
     enterprise = write_fragments(
         tmp_path / "enterprise" / "changelog.d",
         {
-            "ACS-20-y.md": fragment_text(title="Enterprise fix", issues="[ACS-20]"),
+            "ACS-20-y.md": fragment_text(title="Enterprise fix"),
         },
     )
 
@@ -494,6 +569,19 @@ def test_reads_every_source(action_module, packaging, settings, tmp_path):
     changelog = (changelog_dir / "CHANGELOG.md").read_text()
     assert "- A fix ([ACS-10]" in changelog
     assert "- Enterprise fix (ACS-20)" in changelog
+
+
+@pytest.mark.parametrize("content", ["- a list\n", "26.3.0: [unclosed\n"])
+def test_rejects_an_unreadable_released_file(action_module, packaging, settings, content):
+    changelog_dir, community = packaging
+    (changelog_dir / "released.yml").write_text(content)
+
+    with pytest.raises(action_module.ChangelogError, match="released.yml"):
+        action_module.update_files(
+            settings("27.1.0-A.4", "2026-12-13", changelog_dir, [action_module.Source(COMMUNITY, community)])
+        )
+
+    assert (changelog_dir / "CHANGELOG.md").read_text() == EXISTING
 
 
 def test_rejects_two_sources_with_the_same_name(action_module, packaging, settings):
@@ -613,6 +701,12 @@ def test_read_settings_from_inputs(action_module):
     )
 
 
+@pytest.mark.parametrize("version", ["v27.1.0", "27", "27.1.0/../../x", "27.1.0 A.4", "latest"])
+def test_read_settings_rejects_a_malformed_version(action_module, version):
+    with pytest.raises(action_module.ChangelogError, match=f"version: expected .*, got '{re.escape(version)}'"):
+        action_module.read_settings({"VERSION": version}, TODAY)
+
+
 @pytest.mark.parametrize("env", [{}, {"VERSION": " "}])
 def test_read_settings_requires_a_version(action_module, env):
     with pytest.raises(action_module.ChangelogError, match="version"):
@@ -625,7 +719,7 @@ def test_read_settings_requires_a_version(action_module, env):
 @pytest.fixture
 def repository(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    write_fragments(tmp_path / "changelog.d", {"ACS-10-x.md": fragment_text(body="Details.\n")})
+    write_fragments(tmp_path / "changelog.d", {"ACS-10-x.md": fragment_text(description="Details.\n")})
     return tmp_path
 
 

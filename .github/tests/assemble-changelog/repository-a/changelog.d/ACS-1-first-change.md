@@ -1,8 +1,7 @@
 ---
 type: fixed
-title: First change
-issues: [ACS-1]
 audience: public
 ---
+First change
 
 Details of the first change.

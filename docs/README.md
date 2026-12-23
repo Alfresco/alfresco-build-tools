@@ -496,19 +496,25 @@ available via pre-commit as well.
 ### assemble-changelog
 
 Builds a [Keep a Changelog](https://keepachangelog.com/) style `CHANGELOG.md`
-section for a release from changelog fragments. A fragment is a Markdown file in
-a `changelog.d/` directory that describes one change:
+section for a release from changelog fragments. A fragment is a Markdown file
+named `<JIRA-KEY>-<slug>.md` in a `changelog.d/` directory that describes one
+change. The format is described in the
+[check-changelog-fragments README](../.github/actions/check-changelog-fragments/README.md):
 
 ```markdown
 ---
 type: fixed          # added, changed, deprecated, removed, fixed or security
-title: Folder listings return the correct totalItems for non-admin users
-issues: [ACS-13428]  # Jira keys
 audience: public     # public, or internal to leave it out of the changelog
-breaking: false      # optional; true needs a body
+related: [MNT-24567] # optional; other Jira keys
+breaking: false      # optional; true needs a description
 ---
-Optional details. They go into the release notes of the version.
+Folder listings return the correct totalItems for non-admin users
+
+Optional description. It goes into the release notes of the version.
 ```
+
+The first line after the front matter is the title, which becomes the changelog
+entry. The entry lists the Jira key from the file name, then the `related` keys.
 
 `README.md` and `CHANGELOG.md` in a fragment directory are not fragments, so the
 changelog can live next to its fragments.
@@ -517,8 +523,8 @@ The action writes three things to `changelog-directory`:
 
 - `CHANGELOG.md`: a new `## <version> - <date>` section above the earlier GA
   sections, with one subsection per fragment type. Public fragments only.
-- `release-notes/<version>.md`: the bodies of the fragments that have one. The
-  section heading and the issue keys link to it.
+- `release-notes/<version>.md`: the descriptions of the fragments that have one.
+  The section heading and the issue keys link to it.
 - `released.yml`: for a GA, the fragments it used, by source. Later releases
   skip them, so fragments can be deleted any time after the GA.
 
@@ -569,7 +575,7 @@ source, since `released.yml` records fragments by source name:
 
 Outputs: `changelog-file`, the path of `CHANGELOG.md`, and
 `release-notes-file`, the path of the release notes written for this version or
-empty when no fragment has a body.
+empty when no fragment has a description.
 
 ### automate-propagation
 
