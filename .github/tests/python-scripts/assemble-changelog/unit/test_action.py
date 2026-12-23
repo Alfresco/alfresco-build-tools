@@ -1,4 +1,3 @@
-import re
 import textwrap
 from datetime import date
 from pathlib import Path
@@ -363,6 +362,28 @@ def test_rerunning_a_ga_keeps_its_entries_and_its_released_record(assemble, frag
     assert second.released == first.released == {"27.1.0": {COMMUNITY: ["changelog.d/ACS-10-x.md"]}}
 
 
+def test_rerunning_a_ga_after_its_fragments_were_deleted_keeps_its_released_record(assemble, fragment):
+    kept = fragment(path="changelog.d/ACS-10-x.md")
+    deleted = fragment(path="changelog.d/ACS-11-y.md", source=ENTERPRISE)
+    first = assemble("27.1.0", "2027-01-20", [kept, deleted])
+
+    second = assemble("27.1.0", "2027-01-21", [kept], first.changelog, first.released)
+    third = assemble("27.1.0", "2027-01-22", [], second.changelog, second.released)
+
+    expected = {"27.1.0": {COMMUNITY: ["changelog.d/ACS-10-x.md"], ENTERPRISE: ["changelog.d/ACS-11-y.md"]}}
+    assert first.released == second.released == third.released == expected
+
+
+def test_a_fragment_recorded_by_an_earlier_ga_is_not_added_to_a_rerun_of_a_later_ga(assemble, fragment):
+    old = fragment(path="changelog.d/ACS-2-z.md")
+    released = {"26.3.0": {COMMUNITY: ["changelog.d/ACS-2-z.md"]}}
+
+    result = assemble("27.1.0", "2027-01-20", [old], "", released)
+
+    assert result.released["27.1.0"] == {}
+    assert result.released["26.3.0"] == {COMMUNITY: ["changelog.d/ACS-2-z.md"]}
+
+
 def test_skips_released_and_internal_fragments(assemble, fragment):
     fragments = [
         fragment(path="changelog.d/ACS-2-z.md", issues=["ACS-2"], title="Already shipped"),
@@ -455,13 +476,51 @@ def test_a_linked_ga_heading_is_kept_by_the_next_alpha(assemble, fragment):
     assert alpha.changelog.index("27.2.0-A.1 - ") < alpha.changelog.index("[27.1.0]")
 
 
-@pytest.mark.parametrize("heading", ["## How to read this file", "## 2027 support policy", "## 1. Versioning"])
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "## How to read this file",
+        "## 2024 Roadmap",
+        "## 2027 support policy",
+        "## 1. Versioning",
+        "## 1.2.3 - Overview",
+        "## 1.2.3 Roadmap",
+        "## [1.2.3] - soon",
+    ],
+)
 def test_other_level_two_headings_in_the_header_are_kept(assemble, heading):
     changelog = f"# Changelog\n\n{heading}\n\nText.\n"
 
     result = assemble("27.1.0-A.4", "2026-12-13", [], changelog)
 
     assert result.changelog.startswith(changelog)
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "## 26.3.0 - 2026-11-27",
+        "## [26.3.0] - 2026-11-27",
+        "## [26.3.0](release-notes/26.3.0.md) - 2026-11-27",
+        "## [26.3.0.1] - 2026-11-27",
+    ],
+)
+def test_every_supported_release_heading_form_is_a_section(assemble, heading):
+    changelog = f"# Changelog\n\nIntro.\n\n{heading}\n\n### Added\n\n- Old entry (ACS-1)\n"
+
+    result = assemble("27.1.0", "2027-01-20", [], changelog)
+
+    assert "Old entry" in result.changelog
+    assert heading in result.changelog
+    assert result.changelog.index("## 27.1.0 - 2027-01-20") < result.changelog.index(heading)
+
+
+def test_a_preview_heading_is_a_section_and_is_replaced(assemble):
+    changelog = "# Changelog\n\n## [27.1.0-A.3] - 2026-12-09\n\n### Fixed\n\n- Old alpha entry (ACS-1)\n"
+
+    result = assemble("27.1.0-A.4", "2026-12-13", [], changelog)
+
+    assert "Old alpha entry" not in result.changelog
 
 
 # --- Updating the files ---
@@ -701,10 +760,38 @@ def test_read_settings_from_inputs(action_module):
     )
 
 
-@pytest.mark.parametrize("version", ["v27.1.0", "27", "27.1.0/../../x", "27.1.0 A.4", "latest"])
+@pytest.mark.parametrize(
+    "version",
+    [
+        "v27.1.0",
+        "27",
+        "latest",
+        "27.1.0 A.4",
+        "27.1.0/../../x",
+        "27.1.0-A.4/x",
+        "..\\27.1.0",
+        "27.1.0\nA.4",
+        "27.1.0-A.4\r\n::error::injected",
+        "27.1.0-A.4%0A",
+    ],
+)
 def test_read_settings_rejects_a_malformed_version(action_module, version):
-    with pytest.raises(action_module.ChangelogError, match=f"version: expected .*, got '{re.escape(version)}'"):
+    with pytest.raises(action_module.ChangelogError, match="version: expected"):
         action_module.read_settings({"VERSION": version}, TODAY)
+
+
+def test_run_rejects_a_version_with_a_line_break_without_writing(action_module, repository, capsys):
+    code = action_module.run({"VERSION": "27.1.0\n::error::injected"})
+
+    assert code == 1
+    assert capsys.readouterr().out.count("\n") == 1
+    assert not (repository / "CHANGELOG.md").exists()
+    assert not (repository / "release-notes").exists()
+
+
+@pytest.mark.parametrize("version", ["27.1.0", "26.2.6", "23.1.0.1", "27.1.0-A.4", "23.8.0-A7", "27.1.0-SNAPSHOT"])
+def test_read_settings_accepts_the_supported_versions(action_module, version):
+    assert action_module.read_settings({"VERSION": f" {version}\n"}, TODAY).release.version == version
 
 
 @pytest.mark.parametrize("env", [{}, {"VERSION": " "}])

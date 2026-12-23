@@ -34,8 +34,11 @@ FRONT_MATTER = re.compile(r"---[ \t]*\n(?:(.*?)\n)?---[ \t]*(?:\n(.*))?", re.DOT
 # Versions: a GA is X.Y.Z or X.Y.Z.N; anything with a suffix, such as 27.1.0-A.4, is a preview.
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){2,3}(?:-[0-9A-Za-z][0-9A-Za-z.]*)?")
 GA_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){2,3}")
-# "## 1.0.0 - date", "## [1.0.0] - date" or "## [1.0.0](release-notes/1.0.0.md) - date"
-SECTION_HEADING = re.compile(rf"^## \[?({VERSION.pattern})\]?(?:\([^)\n]*\))? - ", re.MULTILINE)
+# "## 1.0.0 - 2026-12-13", "## [1.0.0] - 2026-12-13" or "## [1.0.0](release-notes/1.0.0.md) - 2026-12-13"
+SECTION_HEADING = re.compile(
+    rf"^## (?:({VERSION.pattern})|\[({VERSION.pattern})\](?:\([^)\n]*\))?) - [0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[ \t]*$",
+    re.MULTILINE,
+)
 
 # Files in the changelog directory
 CHANGELOG_FILE = "CHANGELOG.md"
@@ -310,7 +313,7 @@ def _split_changelog(changelog: str) -> tuple[str, list[tuple[str, str]]]:
     if not matches:
         return changelog, []
     ends = [m.start() for m in matches[1:]] + [len(changelog)]
-    sections = [(m.group(1), changelog[m.start() : end]) for m, end in zip(matches, ends, strict=True)]
+    sections = [(m.group(1) or m.group(2), changelog[m.start() : end]) for m, end in zip(matches, ends, strict=True)]
     return changelog[: matches[0].start()], sections
 
 
@@ -348,9 +351,10 @@ def assemble(
         version: {s: list(paths) for s, paths in by_source.items()} for version, by_source in released.items()
     }
     if release.is_ga:
-        used: dict[str, list[str]] = {}
+        # Starts from the earlier record: fragments deleted since the first run must stay recorded.
+        used = {source: set(paths) for source, paths in released.get(release.version, {}).items()}
         for fragment in unreleased:
-            used.setdefault(fragment.source, []).append(fragment.path)
+            used.setdefault(fragment.source, set()).add(fragment.path)
         new_released[release.version] = {source: sorted(paths) for source, paths in sorted(used.items())}
 
     return Assembled(
