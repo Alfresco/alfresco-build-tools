@@ -31,6 +31,7 @@ updates:
   - package-ecosystem: "pip"
     directories:
       - "/.github/actions/assemble-changelog"
+      - "/.github/actions/check-changelog-fragments"
       - "/.github/actions/pipenv"
       - "/.github/actions/jira-get-or-create-issue"
       - "/.github/actions/jira-get-or-create-release"
