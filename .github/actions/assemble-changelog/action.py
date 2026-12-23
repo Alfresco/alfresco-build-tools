@@ -17,6 +17,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from itertools import chain, count
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, TypeAlias
 
@@ -225,7 +226,7 @@ def read_fragments(source: Source) -> list[Fragment]:
 
 
 def github_anchor(heading: str) -> str:
-    """The id GitHub gives the first Markdown heading with this text."""
+    """The id GitHub gives the first heading with this text; only for text without Markdown."""
     return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
 
 
@@ -247,18 +248,19 @@ def _by_type(fragments: Iterable[Fragment]) -> list[tuple[str, list[Fragment]]]:
 
 
 def _note_anchors(fragments: Sequence[Fragment]) -> dict[Fragment, str]:
-    """The release-notes anchor of each fragment that has a description, in release-notes order.
+    """A unique id for the release-notes entry of each fragment that has a description.
 
-    GitHub gives a repeated heading the suffix -1, -2 and so on, e.g. when one Jira key has the
-    same title in two sources.
+    Explicit ids, because GitHub derives heading ids from rendered text, which Markdown in a title
+    changes. The "change-" prefix keeps them apart from the ids GitHub gives the headings.
     """
-    anchors = {}
-    seen: Counter[str] = Counter()
+    anchors: dict[Fragment, str] = {}
+    used: set[str] = set()
     for _, entries in _by_type(f for f in fragments if f.description):
         for fragment in entries:
-            anchor = github_anchor(_details_heading(fragment))
-            anchors[fragment] = f"{anchor}-{seen[anchor]}" if seen[anchor] else anchor
-            seen[anchor] += 1
+            base = "change-" + "-".join(fragment.issues).lower()
+            anchor = next(a for a in chain([base], (f"{base}-{n}" for n in count(1))) if a not in used)
+            used.add(anchor)
+            anchors[fragment] = anchor
     return anchors
 
 
@@ -288,9 +290,9 @@ def _render_section(release: Release, fragments: Sequence[Fragment], anchors: Ma
     return "\n\n".join(blocks) + "\n"
 
 
-def _render_release_notes(release: Release, fragments: Sequence[Fragment]) -> str | None:
+def _render_release_notes(release: Release, anchors: Mapping[Fragment, str]) -> str | None:
     """The descriptions of the fragments that have one; None when there are none."""
-    groups = _by_type(f for f in fragments if f.description)
+    groups = _by_type(anchors)
     if not groups:
         return None
     blocks = [
@@ -300,7 +302,7 @@ def _render_release_notes(release: Release, fragments: Sequence[Fragment]) -> st
     for kind, entries in groups:
         blocks.append(f"## {kind.capitalize()}")
         for fragment in entries:
-            blocks += [f"### {_details_heading(fragment)}", fragment.description]
+            blocks += [f'### <a id="{anchors[fragment]}"></a>{_details_heading(fragment)}', fragment.description]
     return "\n\n".join(blocks) + "\n"
 
 
@@ -359,7 +361,7 @@ def assemble(
 
     return Assembled(
         changelog="\n".join(part.strip("\n") + "\n" for part in parts),
-        release_notes=_render_release_notes(release, public),
+        release_notes=_render_release_notes(release, anchors),
         released=new_released,
     )
 

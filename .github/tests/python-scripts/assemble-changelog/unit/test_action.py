@@ -1,3 +1,4 @@
+import re
 import textwrap
 from datetime import date
 from pathlib import Path
@@ -112,11 +113,7 @@ def test_heading(release):
     assert release("27.1.0-A.4", "2026-12-13").heading == "27.1.0-A.4 - 2026-12-13"
 
 
-def test_github_anchor(action_module):
-    assert (
-        action_module.github_anchor("ACS-12674: `NodeResource.equals()` now compares `primaryAssocQName`")
-        == "acs-12674-noderesourceequals-now-compares-primaryassocqname"
-    )
+def test_github_anchor_of_a_release_heading(action_module):
     assert action_module.github_anchor("27.1.0-A.4 - 2026-12-13") == "2710-a4---2026-12-13"
 
 
@@ -264,12 +261,12 @@ def test_alpha_on_a_new_changelog(assemble, fragment):
         "## [27.1.0-A.4](release-notes/27.1.0-A.4.md) - 2026-12-13\n\n"
         f"{PREVIEW_27_1}\n\n"
         "### Fixed\n\n"
-        "- Listing fix ([ACS-13428](release-notes/27.1.0-A.4.md#acs-13428-listing-fix))\n"
+        "- Listing fix ([ACS-13428](release-notes/27.1.0-A.4.md#change-acs-13428))\n"
     )
     assert result.release_notes == (
         "# 27.1.0-A.4 release notes\n\n"
         "Released 2026-12-13. Summary: [CHANGELOG](../CHANGELOG.md#2710-a4---2026-12-13)\n\n"
-        "## Fixed\n\n### ACS-13428: Listing fix\n\nDetails.\n"
+        '## Fixed\n\n### <a id="change-acs-13428"></a>ACS-13428: Listing fix\n\nDetails.\n'
     )
     assert result.released == {}
 
@@ -436,7 +433,7 @@ def test_entry_with_several_issues(assemble, fragment):
 
     changelog = assemble("27.1.0", "2027-01-20", [with_description, without_description]).changelog
 
-    anchor = "release-notes/27.1.0.md#acs-10-mnt-20-both"
+    anchor = "release-notes/27.1.0.md#change-acs-10-mnt-20"
     assert f"- Both ([ACS-10]({anchor}), [MNT-20]({anchor}))\n" in changelog
     assert "- Plain (ACS-11, MNT-21)\n" in changelog
 
@@ -448,8 +445,43 @@ def test_same_issue_and_title_in_two_sources_link_to_their_own_notes(assemble, f
     result = assemble("27.1.0", "2027-01-20", [community, enterprise])
 
     notes = "release-notes/27.1.0.md"
-    assert f"- A fix ([ACS-10]({notes}#acs-10-a-fix))\n- A fix ([ACS-10]({notes}#acs-10-a-fix-1))\n" in result.changelog
+    assert (
+        f"- A fix ([ACS-10]({notes}#change-acs-10))\n- A fix ([ACS-10]({notes}#change-acs-10-1))\n" in result.changelog
+    )
     assert result.release_notes.index("Community details.") < result.release_notes.index("Enterprise details.")
+
+
+def link_targets(result) -> list:
+    """For each changelog entry that links to the release notes: (its anchor, the notes heading carrying it)."""
+    anchors = re.findall(r"release-notes/[^)#]+#([^)]+)\)", result.changelog)
+    headings = re.findall(r'^### <a id="([^"]+)"></a>(.*)$', result.release_notes or "", re.MULTILINE)
+    assert len({a for a, _ in headings}) == len(headings), f"duplicate ids in the release notes: {headings}"
+    ids = dict(headings)
+    assert set(anchors) <= set(ids), f"links without a target: {set(anchors) - set(ids)}"
+    return [(anchor, ids[anchor]) for anchor in dict.fromkeys(anchors)]
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["Use [search](https://example.com)", "Set `my_prop` to _true_", "Fix <b>HTML</b> & entities"],
+)
+def test_a_title_with_markdown_links_to_its_own_notes(assemble, fragment, title):
+    result = assemble("27.1.0", "2027-01-20", [fragment(title=title, description="Details.")])
+
+    assert link_targets(result) == [("change-acs-10", f"ACS-10: {title}")]
+
+
+def test_each_entry_links_to_its_own_notes_when_titles_differ_only_by_a_suffix(assemble, fragment):
+    fragments = [
+        fragment(title="A fix", description="First."),
+        fragment(title="A fix", description="Second.", source=ENTERPRISE),
+        fragment(path="changelog.d/ACS-10-y.md", title="A fix-1", description="Third."),
+    ]
+
+    targets = link_targets(assemble("27.1.0", "2027-01-20", fragments))
+
+    assert len(targets) == 3
+    assert sorted(heading for _, heading in targets) == ["ACS-10: A fix", "ACS-10: A fix", "ACS-10: A fix-1"]
 
 
 def test_release_without_changes(assemble):
@@ -572,7 +604,7 @@ def test_alpha_writes_its_notes_and_removes_the_previous_alpha_notes(action_modu
     notes = changelog_dir / "release-notes"
     assert sorted(p.name for p in notes.iterdir()) == ["26.3.0.md", "27.1.0-A.4.md", "README.md"]
     changelog = (changelog_dir / "CHANGELOG.md").read_text()
-    assert "- A fix ([ACS-10](release-notes/27.1.0-A.4.md#acs-10-a-fix))" in changelog
+    assert "- A fix ([ACS-10](release-notes/27.1.0-A.4.md#change-acs-10))" in changelog
     assert "Shipped" not in changelog.split("## [26.3.0]")[0]
     assert (changelog_dir / "released.yml").read_text() == released_before
     assert written == (changelog_dir / "CHANGELOG.md", notes / "27.1.0-A.4.md", 2)
