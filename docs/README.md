@@ -42,6 +42,7 @@ Here follows the list of GitHub Actions topics available in the current document
   - [awf-run-command](#awf-run-command)
   - [cache-stats](#cache-stats)
   - [calculate-next-internal-version](#calculate-next-internal-version)
+  - [check-changelog-fragments](#check-changelog-fragments)
   - [check-pr-description](#check-pr-description)
   - [cloudsmith-auth](#cloudsmith-auth)
   - [cloudsmith-docker-auth](#cloudsmith-docker-auth)
@@ -584,6 +585,68 @@ Calculate next internal version based on existing tags
         with:
           next-version: 1.2.3
 ```
+
+### check-changelog-fragments
+
+Fails a pull request that adds no changelog fragment, unless it has the skip
+label, or whose fragments are invalid. A fragment is a Markdown file in the
+fragments directory (default `changelog.d/`) that describes one change; a
+release job later assembles the fragments into the changelog. Each fragment the
+pull request adds or changes must:
+
+- be named `<JIRA-KEY>-<slug>.md`, with a lowercase kebab-case slug, e.g.
+  `ACS-12345-short-description.md`
+- start with YAML front matter that sets `type` (`added`, `changed`,
+  `deprecated`, `removed`, `fixed` or `security`) and `audience` (`public` or
+  `internal`), and optionally `related` (a list of other Jira keys) and
+  `breaking` (`true` or `false`); any other field is an error
+- set `breaking` explicitly when `type` is `removed`
+- give its title on the first line of the body, right after the front matter
+- describe the migration after the title when it sets `breaking: true`
+
+```markdown
+---
+type: fixed
+audience: public
+related: [MNT-24567]
+---
+Folder listings return the correct totalItems for non-admin users
+
+Optional details, linked from the changelog entry.
+```
+
+The `README.md` of the directory is ignored. Each problem is reported as an
+annotation on the fragment.
+
+```yaml
+name: Changelog
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  check-changelog-fragments:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Alfresco/alfresco-build-tools/.github/actions/check-changelog-fragments@v19.27.2
+        with:
+          directory: changelog.d # optional, default: changelog.d
+          skip-label: no-changelog # optional, default: no-changelog
+```
+
+A pull request that has the `skip-label` label does not need to add a fragment,
+which suits changes without user impact such as dependency bumps or CI changes.
+Fragments the pull request adds or changes are still validated when the label
+is set.
+
+The action only runs on `pull_request` events: it compares the pull request
+merge commit (`GITHUB_SHA`) with its first parent, the base branch, so changes
+that land on the base branch meanwhile are not counted.
 
 ### check-pr-description
 
