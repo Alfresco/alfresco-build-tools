@@ -106,8 +106,7 @@ network:
 safe-outputs:
   add-comment:
     max: 1
-    target: "*"
-    required-title-prefix: "GH auto: Update Angular"
+    target: ${{ inputs.pull-request }}
 ---
 
 # Angular/Nx migration parse assist — batch ${{ github.event.inputs.batch }}
