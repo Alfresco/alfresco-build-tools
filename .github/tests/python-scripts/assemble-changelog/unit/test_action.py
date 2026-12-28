@@ -210,10 +210,12 @@ def test_removed_with_breaking_set_either_way_is_valid(action_module, breaking):
     assert parsed.breaking is breaking
 
 
-def test_parse_fragment_accepts_crlf_and_a_byte_order_mark(action_module):
-    text = "\ufeff" + fragment_text(title="Windows title", description="Details.").replace("\n", "\r\n")
+def test_read_fragments_accepts_crlf_and_a_byte_order_mark(action_module, tmp_path):
+    directory = write_fragments(tmp_path / "changelog.d", {})
+    text = fragment_text(title="Windows title", description="Details.").replace("\n", "\r\n")
+    (directory / "ACS-1-x.md").write_bytes(b"\xef\xbb\xbf" + text.encode())
 
-    parsed = action_module.parse_fragment(COMMUNITY, "changelog.d/ACS-1-x.md", text)
+    [parsed] = action_module.read_fragments(action_module.Source(COMMUNITY, directory))
 
     assert (parsed.title, parsed.description) == ("Windows title", "Details.")
 

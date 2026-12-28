@@ -164,7 +164,7 @@ def _parse(source: str, path: str, text: str) -> Fragment:
         raise _InvalidFragment(
             f"file name '{name}' does not match <JIRA-KEY>-<slug>.md, e.g. ACS-12345-short-description.md"
         )
-    if not (match := FRONT_MATTER.fullmatch(text.removeprefix("\ufeff").replace("\r\n", "\n"))):
+    if not (match := FRONT_MATTER.fullmatch(text)):
         raise _InvalidFragment("no front matter between '---' lines")
     try:
         meta = yaml.safe_load(match.group(1) or "") or {}
@@ -215,7 +215,7 @@ def read_fragments(source: Source) -> list[Fragment]:
             continue
         path = f"{source.directory.name}/{file.name}"
         try:
-            text = file.read_text(encoding="utf-8")
+            text = file.read_text(encoding="utf-8-sig")
         except UnicodeDecodeError as e:
             raise ChangelogError(f"{source.name}/{path}: fragment is not UTF-8 encoded; save it as UTF-8") from e
         fragments.append(parse_fragment(source.name, path, text))
