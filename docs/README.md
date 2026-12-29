@@ -510,11 +510,29 @@ allowed).
         with:
           auto-merge-token: ${{ secrets.BOT_GITHUB_TOKEN }}
           approval-token: ${{ secrets.GITHUB_TOKEN }}
-          pr-author-login: ${{ secrets.GIT_USERNAME }}
+          # optional, comma- or newline-separated
+          pr-author-logins: >-
+            ${{ vars.ACTIVITI_CI_BOT_APP_BOT_LOGIN }},
+            ${{ vars.AUTOMATE_CI_BOT_APP_BOT_LOGIN }}
 ```
 
-`pr-author-login` is the GitHub username of the service account that opens propagation PRs. Auto-approve and auto-merge
-run only when the PR author matches this value (or is `alfresco-build` during the transition).
+Auto-approve and auto-merge run only when the PR has the `updatebot` label and
+its author is in the allow-list. The allow-list combines `pr-author-logins` with
+the older single-login input `pr-author-login`, which keeps working; entries are
+trimmed, empty ones are ignored, and logins are compared case-insensitively.
+
+List every bot that propagates into the repository, for example
+`activiti-ci-bot[bot]` and `automate-ci-bot[bot]`. Build the list from
+variables rather than literals, so that moving a repository or replacing a bot
+does not require editing workflows.
+
+The step log says which allow-list entry matched, or why the PR was skipped
+(author, allow-list and label).
+
+**Deprecated:** PRs authored by `alfresco-build` are still accepted even when it
+is not in the allow-list, with a warning in the log. This fallback will be
+removed in the next major version: list the bots that actually open your
+propagation PRs in `pr-author-logins` before then.
 
 ### awf-run-command
 
