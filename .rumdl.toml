@@ -2,3 +2,7 @@
 line-length = 120
 reflow = true
 code-blocks = false
+
+# Fragments put the title right after the front matter, without a blank line or a heading.
+[per-file-ignores]
+".github/tests/assemble-changelog/**/changelog.d/*.md" = ["MD041", "MD071"]
