@@ -5,11 +5,13 @@ on:
     branches: [ master ]
     paths:
       - .github/actions/github-setup-git-auth/**
+      - .github/tests/github-setup-git-auth/**
       - .github/workflows/test-github-setup-git-auth.yml
   pull_request:
     branches: [ master ]
     paths:
       - .github/actions/github-setup-git-auth/**
+      - .github/tests/github-setup-git-auth/**
       - .github/workflows/test-github-setup-git-auth.yml
   workflow_dispatch:
 

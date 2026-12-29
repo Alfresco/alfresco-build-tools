@@ -1623,9 +1623,9 @@ token replaces the long-lived PAT and shared GPG key.
 The action picks one of three modes:
 
 1. **App + Vault**: `app-id`, `vault-secret-path` and `vault-url` are set. The
-   App private key is read from Vault over GitHub OIDC with
-   `HylandExperience/experience-vault-action` (the job needs
-   `id-token: write`), then a token is minted with
+   App private key is read from Vault over GitHub OIDC and mTLS, with the
+   same protocol as `HylandExperience/experience-vault-action` (the job
+   needs `id-token: write`), then a token is minted with
    `actions/create-github-app-token`. If reading Vault fails and
    `app-private-key` is set, the action warns and falls back to mode 2.
 2. **App + secret**: `app-id` and `app-private-key` are set. The token is

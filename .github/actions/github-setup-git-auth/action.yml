@@ -38,7 +38,7 @@ inputs:
     default: ''
   vault-role:
     description: >-
-      Vault role. Defaults to the experience-vault-action default role.
+      Vault role. Defaults to <vault-team>-<vault-environment>-github-apply-token.
     required: false
     default: ''
   vault-client-certificate:
@@ -228,21 +228,91 @@ runs:
           echo "repositories=$repositories"
         } >> "$GITHUB_OUTPUT"
 
+    # Same Vault protocol as HylandExperience/experience-vault-action, which is
+    # internal to another organization and can't be used from here.
     - name: Read GitHub App private key from Vault
       id: vault
       if: steps.resolve.outputs.use-vault == 'true'
       continue-on-error: true
-      uses: HylandExperience/experience-vault-action@91b44ffab2d3f3c3fa6a0d205814d3747c522077 # v2.0.0
-      with:
-        url: ${{ inputs.vault-url }}
-        team: ${{ inputs.vault-team }}
-        environment: ${{ inputs.vault-environment }}
-        role: ${{ inputs.vault-role }}
-        clientCertificate: ${{ inputs.vault-client-certificate }}
-        clientKey: ${{ inputs.vault-client-key }}
-        # Keep the key out of the job environment: only read the step output.
-        exportEnv: 'false'
-        secrets: ${{ inputs.vault-secret-path }} ${{ inputs.vault-secret-key }} | APP_PRIVATE_KEY
+      shell: bash
+      env:
+        VAULT_URL: ${{ inputs.vault-url }}
+        VAULT_TEAM: ${{ inputs.vault-team }}
+        VAULT_ENVIRONMENT: ${{ inputs.vault-environment }}
+        VAULT_ROLE: ${{ inputs.vault-role }}
+        VAULT_CLIENT_CERTIFICATE: ${{ inputs.vault-client-certificate }}
+        VAULT_CLIENT_KEY: ${{ inputs.vault-client-key }}
+        VAULT_SECRET_PATH: ${{ inputs.vault-secret-path }}
+        VAULT_SECRET_KEY: ${{ inputs.vault-secret-key }}
+      run: |
+        set -euo pipefail
+
+        if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+          echo "::error::No GitHub OIDC token available: the job needs the id-token: write permission"
+          exit 1
+        fi
+        if [[ -z "$VAULT_TEAM" || -z "$VAULT_ENVIRONMENT" ]]; then
+          echo "::error::vault-team and vault-environment must be set"
+          exit 1
+        fi
+
+        tls_dir=$(mktemp -d)
+        vault_token=""
+        curl_tls=()
+        cleanup() {
+          if [[ -n "$vault_token" ]]; then
+            curl -sS -o /dev/null "${curl_tls[@]}" -X POST \
+              -H "X-Vault-Namespace: workstreams/${VAULT_TEAM}/${VAULT_ENVIRONMENT}" \
+              -H "X-Vault-Token: $vault_token" \
+              "${VAULT_URL%/}/v1/auth/token/revoke-self" || true
+          fi
+          rm -rf "$tls_dir"
+        }
+        trap cleanup EXIT
+
+        if [[ -n "$VAULT_CLIENT_CERTIFICATE" && -n "$VAULT_CLIENT_KEY" ]]; then
+          (umask 077
+            base64 -d <<< "$VAULT_CLIENT_CERTIFICATE" > "$tls_dir/cert.pem"
+            base64 -d <<< "$VAULT_CLIENT_KEY" > "$tls_dir/key.pem")
+          curl_tls=(--cert "$tls_dir/cert.pem" --key "$tls_dir/key.pem")
+        fi
+
+        jwt=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
+        echo "::add-mask::$jwt"
+
+        role="${VAULT_ROLE:-${VAULT_TEAM}-${VAULT_ENVIRONMENT}-github-apply-token}"
+        vault_token=$(jq -n --arg jwt "$jwt" --arg role "$role" '{jwt: $jwt, role: $role}' |
+          curl -sSf "${curl_tls[@]}" -X POST \
+            -H "X-Vault-Namespace: workstreams/${VAULT_TEAM}" \
+            -H "Content-Type: application/json" --data @- \
+            "${VAULT_URL%/}/v1/auth/github/login" | jq -r '.auth.client_token // empty')
+        if [[ -z "$vault_token" ]]; then
+          echo "::error::Could not log in to Vault with role $role"
+          exit 1
+        fi
+        echo "::add-mask::$vault_token"
+
+        private_key=$(curl -sSf "${curl_tls[@]}" \
+          -H "X-Vault-Namespace: workstreams/${VAULT_TEAM}/${VAULT_ENVIRONMENT}" \
+          -H "X-Vault-Token: $vault_token" \
+          "${VAULT_URL%/}/v1/${VAULT_SECRET_PATH#/}" |
+          jq -r --arg key "$VAULT_SECRET_KEY" '.data.data[$key] // empty')
+        if [[ -z "$private_key" ]]; then
+          echo "::error::No '$VAULT_SECRET_KEY' key found at $VAULT_SECRET_PATH"
+          exit 1
+        fi
+        while IFS= read -r line; do
+          if [[ -n "$line" ]]; then echo "::add-mask::$line"; fi
+        done <<< "$private_key"
+
+        delimiter="EOF_$(openssl rand -hex 16)"
+        {
+          echo "APP_PRIVATE_KEY<<$delimiter"
+          echo "$private_key"
+          echo "$delimiter"
+        } >> "$GITHUB_OUTPUT"
+        echo "Read the App private key from Vault"
 
     - name: Check GitHub App private key
       if: steps.resolve.outputs.mode == 'app'
@@ -316,6 +386,10 @@ runs:
             echo "::error::Invalid bot user ID '$bot_id' for $bot_name"
             exit 1
           fi
+
+          # Commits in App mode are not GPG signed: turn off any signing
+          # left over from an earlier configuration.
+          git config --global commit.gpgsign false
 
           git_username="$bot_name"
           helper_username="x-access-token"
