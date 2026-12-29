@@ -305,10 +305,21 @@ def run_helper(fake, clone, monkeypatch, lines, url=REMOTE_URL):
 def test_protocol_in_process(fake, clone, monkeypatch, capsys):
     (clone / "pom.xml").write_text("<version>9</version>\n")
     git(clone, "commit", "--quiet", "-am", "bump")
-    fake.verified = False
     out = run_helper(fake, clone, monkeypatch, ["capabilities", "list for-push", "push +HEAD:refs/heads/pr-5", ""])
     assert out == "push\n\n\nok refs/heads/pr-5\n\n"
-    assert "is not verified (unsigned)" in capsys.readouterr().err
+    assert "created verified commit" in capsys.readouterr().err
+
+
+def test_unverified_commit_fails_before_the_ref_moves(fake, clone, monkeypatch):
+    (clone / "pom.xml").write_text("<version>10</version>\n")
+    git(clone, "commit", "--quiet", "-am", "bump")
+    fake.verified = False
+    out = run_helper(fake, clone, monkeypatch, ["push +HEAD:refs/heads/pr-6", ""])
+    assert out.startswith("error refs/heads/pr-6 GitHub did not verify commit")
+    assert "(unsigned)" in out
+    assert not any(method in ("POST", "PATCH") and "/git/refs" in path for method, path, _ in fake.calls)
+    with pytest.raises(subprocess.CalledProcessError):
+        remote(fake, "rev-parse", "--verify", "refs/heads/pr-6")
 
 
 def test_end_of_input_without_pushes(fake, clone, monkeypatch):

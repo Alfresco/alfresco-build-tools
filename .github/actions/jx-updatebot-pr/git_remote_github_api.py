@@ -187,11 +187,15 @@ def replay(gh: GitHub, sha: str) -> str:
             raise PushError(f"GitHub built tree {tree} for {commit}, expected {expected_tree}")
         created = gh.create_commit(commit_message(commit), tree, [new_parent])
         verification = created.get("verification") or {}
-        if verification.get("verified"):
-            log(f"created verified commit {created['sha']} for {commit}")
-        else:
+        if not verification.get("verified"):
+            # Fail before any ref moves: an unverified commit would be rejected by
+            # targets that require signed commits, so never leave one on a branch.
             reason = verification.get("reason", "unknown")
-            log(f"warning: commit {created['sha']} for {commit} is not verified ({reason})")
+            raise PushError(
+                f"GitHub did not verify commit {created['sha']} for {commit} ({reason}): "
+                "git-token must be a GitHub App installation token"
+            )
+        log(f"created verified commit {created['sha']} for {commit}")
         mapping[commit] = created["sha"]
     return mapping.get(sha, sha)
 

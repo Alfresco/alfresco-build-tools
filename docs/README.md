@@ -2301,6 +2301,9 @@ before.
   output.
 - GitHub sets the author and committer of the API commits to the App's bot
   user; `git-author-name` and `git-author-email` only apply to the local commit.
+- If GitHub reports a created commit as not verified (for example with a PAT
+  instead of an App token), the push fails before any branch is created or
+  moved.
 - The App needs `contents: write` and `pull-requests: write` on every target
   repository. The runner needs `python3`.
 - Only branch pushes with linear history are supported: a change that creates a
