@@ -1,8 +1,8 @@
 name: GitHub setup git auth
 description: >-
   Configure git authentication and identity for the rest of the job, with a
-  GitHub App installation token (private key from Vault or from a secret) or,
-  as a fallback, a legacy PAT and GPG signing key.
+  GitHub App installation token or, as a fallback, a legacy PAT and GPG
+  signing key.
 
 inputs:
   app-id:
@@ -11,48 +11,10 @@ inputs:
       in legacy mode with fallback-token.
     required: false
     default: ''
-  vault-secret-path:
-    description: >-
-      Vault KV path holding the App private key, for example
-      secrets/data/ci/github-apps/automate-ci-bot. When set together with
-      vault-url, the key is read from Vault over GitHub OIDC (the job needs
-      id-token: write).
-    required: false
-    default: ''
-  vault-secret-key:
-    description: Key inside the Vault secret that holds the PEM private key.
-    required: false
-    default: private-key
-  vault-url:
-    description: Vault URL.
-    required: false
-    default: ''
-  vault-team:
-    description: Vault team namespace (experience-vault-action team input).
-    required: false
-    default: ''
-  vault-environment:
-    description: >-
-      Vault environment namespace (experience-vault-action environment input).
-    required: false
-    default: ''
-  vault-role:
-    description: >-
-      Vault role. Defaults to <vault-team>-<vault-environment>-github-apply-token.
-    required: false
-    default: ''
-  vault-client-certificate:
-    description: Base64 encoded client certificate for Vault mTLS.
-    required: false
-    default: ''
-  vault-client-key:
-    description: Base64 encoded client key for Vault mTLS.
-    required: false
-    default: ''
   app-private-key:
     description: >-
-      GitHub App private key (PEM), typically an org or repo secret. Used when
-      Vault is not configured, or as a fallback when reading Vault fails.
+      GitHub App private key (PEM): an org or repo secret, or a step output
+      from an action that reads it from a secrets store. Required with app-id.
     required: false
     default: ''
   owner:
@@ -167,8 +129,6 @@ runs:
       shell: bash
       env:
         APP_ID: ${{ inputs.app-id }}
-        VAULT_SECRET_PATH: ${{ inputs.vault-secret-path }}
-        VAULT_URL: ${{ inputs.vault-url }}
         HAS_APP_PRIVATE_KEY: ${{ inputs.app-private-key != '' }}
         HAS_FALLBACK_TOKEN: ${{ inputs.fallback-token != '' }}
         OWNER: ${{ inputs.owner }}
@@ -188,14 +148,8 @@ runs:
 
         if [[ -n "$APP_ID" ]]; then
           mode=app
-          use_vault=false
-          if [[ -n "$VAULT_SECRET_PATH" && -n "$VAULT_URL" ]]; then
-            use_vault=true
-          elif [[ -n "$VAULT_SECRET_PATH" || -n "$VAULT_URL" ]]; then
-            echo "::warning::vault-secret-path and vault-url must both be set to read the App private key from Vault: skipping Vault"
-          fi
-          if [[ "$use_vault" == "false" && "$HAS_APP_PRIVATE_KEY" != "true" ]]; then
-            fail "No App private key configured: app-id is set, so set vault-secret-path and vault-url, or provide the app-private-key secret."
+          if [[ "$HAS_APP_PRIVATE_KEY" != "true" ]]; then
+            fail "No App private key configured: app-id is set, so provide the app-private-key secret."
           fi
 
           owner="${OWNER:-$GITHUB_REPOSITORY_OWNER}"
@@ -213,125 +167,18 @@ runs:
           fi
         elif [[ "$HAS_FALLBACK_TOKEN" == "true" ]]; then
           mode=legacy
-          use_vault=false
           owner=""
           repositories=""
         else
-          fail "No authentication configured: set the app-id input (with vault-secret-path or the app-private-key secret) or provide the fallback-token secret."
+          fail "No authentication configured: set the app-id input (with the app-private-key secret) or provide the fallback-token secret."
         fi
 
-        echo "Authentication mode: $mode (Vault: $use_vault)"
+        echo "Authentication mode: $mode"
         {
           echo "mode=$mode"
-          echo "use-vault=$use_vault"
           echo "owner=$owner"
           echo "repositories=$repositories"
         } >> "$GITHUB_OUTPUT"
-
-    # Same Vault protocol as HylandExperience/experience-vault-action, which is
-    # internal to another organization and can't be used from here.
-    - name: Read GitHub App private key from Vault
-      id: vault
-      if: steps.resolve.outputs.use-vault == 'true'
-      continue-on-error: true
-      shell: bash
-      env:
-        VAULT_URL: ${{ inputs.vault-url }}
-        VAULT_TEAM: ${{ inputs.vault-team }}
-        VAULT_ENVIRONMENT: ${{ inputs.vault-environment }}
-        VAULT_ROLE: ${{ inputs.vault-role }}
-        VAULT_CLIENT_CERTIFICATE: ${{ inputs.vault-client-certificate }}
-        VAULT_CLIENT_KEY: ${{ inputs.vault-client-key }}
-        VAULT_SECRET_PATH: ${{ inputs.vault-secret-path }}
-        VAULT_SECRET_KEY: ${{ inputs.vault-secret-key }}
-      run: |
-        set -euo pipefail
-
-        if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
-          echo "::error::No GitHub OIDC token available: the job needs the id-token: write permission"
-          exit 1
-        fi
-        if [[ -z "$VAULT_TEAM" || -z "$VAULT_ENVIRONMENT" ]]; then
-          echo "::error::vault-team and vault-environment must be set"
-          exit 1
-        fi
-
-        tls_dir=$(mktemp -d)
-        vault_token=""
-        curl_tls=()
-        cleanup() {
-          if [[ -n "$vault_token" ]]; then
-            curl -sS -o /dev/null "${curl_tls[@]}" -X POST \
-              -H "X-Vault-Namespace: workstreams/${VAULT_TEAM}/${VAULT_ENVIRONMENT}" \
-              -H "X-Vault-Token: $vault_token" \
-              "${VAULT_URL%/}/v1/auth/token/revoke-self" || true
-          fi
-          rm -rf "$tls_dir"
-        }
-        trap cleanup EXIT
-
-        if [[ -n "$VAULT_CLIENT_CERTIFICATE" && -n "$VAULT_CLIENT_KEY" ]]; then
-          (umask 077
-            base64 -d <<< "$VAULT_CLIENT_CERTIFICATE" > "$tls_dir/cert.pem"
-            base64 -d <<< "$VAULT_CLIENT_KEY" > "$tls_dir/key.pem")
-          curl_tls=(--cert "$tls_dir/cert.pem" --key "$tls_dir/key.pem")
-        fi
-
-        jwt=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-          "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
-        echo "::add-mask::$jwt"
-
-        role="${VAULT_ROLE:-${VAULT_TEAM}-${VAULT_ENVIRONMENT}-github-apply-token}"
-        vault_token=$(jq -n --arg jwt "$jwt" --arg role "$role" '{jwt: $jwt, role: $role}' |
-          curl -sSf "${curl_tls[@]}" -X POST \
-            -H "X-Vault-Namespace: workstreams/${VAULT_TEAM}" \
-            -H "Content-Type: application/json" --data @- \
-            "${VAULT_URL%/}/v1/auth/github/login" | jq -r '.auth.client_token // empty')
-        if [[ -z "$vault_token" ]]; then
-          echo "::error::Could not log in to Vault with role $role"
-          exit 1
-        fi
-        echo "::add-mask::$vault_token"
-
-        private_key=$(curl -sSf "${curl_tls[@]}" \
-          -H "X-Vault-Namespace: workstreams/${VAULT_TEAM}/${VAULT_ENVIRONMENT}" \
-          -H "X-Vault-Token: $vault_token" \
-          "${VAULT_URL%/}/v1/${VAULT_SECRET_PATH#/}" |
-          jq -r --arg key "$VAULT_SECRET_KEY" '.data.data[$key] // empty')
-        if [[ -z "$private_key" ]]; then
-          echo "::error::No '$VAULT_SECRET_KEY' key found at $VAULT_SECRET_PATH"
-          exit 1
-        fi
-        while IFS= read -r line; do
-          if [[ -n "$line" ]]; then echo "::add-mask::$line"; fi
-        done <<< "$private_key"
-
-        delimiter="EOF_$(openssl rand -hex 16)"
-        {
-          echo "APP_PRIVATE_KEY<<$delimiter"
-          echo "$private_key"
-          echo "$delimiter"
-        } >> "$GITHUB_OUTPUT"
-        echo "Read the App private key from Vault"
-
-    - name: Check GitHub App private key
-      if: steps.resolve.outputs.mode == 'app'
-      shell: bash
-      env:
-        USE_VAULT: ${{ steps.resolve.outputs.use-vault }}
-        VAULT_OUTCOME: ${{ steps.vault.outcome }}
-        HAS_VAULT_KEY: ${{ steps.vault.outputs.APP_PRIVATE_KEY != '' }}
-        HAS_APP_PRIVATE_KEY: ${{ inputs.app-private-key != '' }}
-      run: |
-        set -euo pipefail
-        if [[ "$USE_VAULT" == "true" && "$HAS_VAULT_KEY" != "true" ]]; then
-          if [[ "$HAS_APP_PRIVATE_KEY" == "true" ]]; then
-            echo "::warning::Could not read the App private key from Vault (outcome: $VAULT_OUTCOME): falling back to the app-private-key secret"
-          else
-            echo "::error::Could not read the App private key from Vault (outcome: $VAULT_OUTCOME) and no app-private-key secret is set."
-            exit 1
-          fi
-        fi
 
     - name: Create GitHub App token
       id: app-token
@@ -339,7 +186,7 @@ runs:
       uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
       with:
         client-id: ${{ inputs.app-id }}
-        private-key: ${{ steps.vault.outputs.APP_PRIVATE_KEY || inputs.app-private-key }}
+        private-key: ${{ inputs.app-private-key }}
         owner: ${{ steps.resolve.outputs.owner }}
         repositories: ${{ steps.resolve.outputs.repositories }}
         permission-actions: ${{ inputs.permission-actions }}

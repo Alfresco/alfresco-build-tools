@@ -1620,17 +1620,13 @@ Configures git authentication and identity for the rest of the job, following
 the "Automate CI Secret Hygiene" RFC: a short-lived GitHub App installation
 token replaces the long-lived PAT and shared GPG key.
 
-The action picks one of three modes:
+The action picks one of two modes:
 
-1. **App + Vault**: `app-id`, `vault-secret-path` and `vault-url` are set. The
-   App private key is read from Vault over GitHub OIDC and mTLS, with the
-   same protocol as `HylandExperience/experience-vault-action` (the job
-   needs `id-token: write`), then a token is minted with
-   `actions/create-github-app-token`. If reading Vault fails and
-   `app-private-key` is set, the action warns and falls back to mode 2.
-2. **App + secret**: `app-id` and `app-private-key` are set. The token is
-   minted from the private key secret.
-3. **Legacy**: `app-id` is empty. The `fallback-token` PAT is used, and the
+1. **App**: `app-id` and `app-private-key` are set. A token is minted with
+   `actions/create-github-app-token`. The private key can come from an org or
+   repo secret, or from the output of an earlier step in the same job that
+   reads it from a secrets store such as Vault.
+2. **Legacy**: `app-id` is empty. The `fallback-token` PAT is used, and the
    `fallback-gpg-key` is imported to sign commits.
 
 The action fails with a clear message when neither App nor fallback
@@ -1649,7 +1645,7 @@ Mint a fresh token in each job that needs one: never pass the `token` output
 to another job. Use it only for actions that need a token input, such as
 `jx-updatebot-pr`. The token is revoked at the end of the job.
 
-Same organization, key from Vault, falling back to an org secret:
+Same organization, key from an org secret:
 
 ```yaml
 jobs:
@@ -1657,7 +1653,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1666,15 +1661,8 @@ jobs:
         uses: Alfresco/alfresco-build-tools/.github/actions/github-setup-git-auth@v19.28.0
         with:
           app-id: ${{ vars.AUTOMATE_CI_BOT_APP_ID }}
-          bot-user-id: ${{ vars.AUTOMATE_CI_BOT_APP_BOT_USER_ID }}
-          vault-secret-path: secrets/data/ci/github-apps/automate-ci-bot
-          vault-url: ${{ secrets.VAULT_URL }}
-          vault-team: my-team
-          vault-environment: prod
-          vault-client-certificate: ${{ secrets.VAULT_CLIENT_CERTIFICATE }}
-          vault-client-key: ${{ secrets.VAULT_CLIENT_KEY }}
-          # optional, used if Vault can't be read
           app-private-key: ${{ secrets.AUTOMATE_CI_BOT_APP_PRIVATE_KEY }}
+          bot-user-id: ${{ vars.AUTOMATE_CI_BOT_APP_BOT_USER_ID }}
           # optional, default: write
           permission-contents: write
           # optional, also permission-actions, -checks, -issues, -packages,

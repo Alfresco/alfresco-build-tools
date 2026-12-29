@@ -69,55 +69,6 @@ jobs:
           done
           exit $status
 
-  app-vault:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Check test configuration
-        id: config
-        env:
-          CONFIGURED: >-
-            ${{ github.secret_source == 'Actions' &&
-            vars.SETUP_GIT_AUTH_TEST_APP_CLIENT_ID != '' &&
-            vars.SETUP_GIT_AUTH_TEST_VAULT_SECRET_PATH != '' &&
-            secrets.SETUP_GIT_AUTH_TEST_VAULT_URL != '' }}
-        run: |
-          echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
-          if [[ "$CONFIGURED" != "true" ]]; then
-            echo "::notice::Vault test configuration is not available: skipping the App + Vault mode test"
-          fi
-
-      - name: Setup git auth (App + Vault)
-        id: auth
-        if: steps.config.outputs.configured == 'true'
-        uses: ./.github/actions/github-setup-git-auth
-        with:
-          app-id: ${{ vars.SETUP_GIT_AUTH_TEST_APP_CLIENT_ID }}
-          vault-secret-path: ${{ vars.SETUP_GIT_AUTH_TEST_VAULT_SECRET_PATH }}
-          vault-url: ${{ secrets.SETUP_GIT_AUTH_TEST_VAULT_URL }}
-          vault-team: ${{ vars.SETUP_GIT_AUTH_TEST_VAULT_TEAM }}
-          vault-environment: ${{ vars.SETUP_GIT_AUTH_TEST_VAULT_ENVIRONMENT }}
-          vault-role: ${{ vars.SETUP_GIT_AUTH_TEST_VAULT_ROLE }}
-          vault-client-certificate: ${{ secrets.SETUP_GIT_AUTH_TEST_VAULT_CLIENT_CERTIFICATE }}
-          vault-client-key: ${{ secrets.SETUP_GIT_AUTH_TEST_VAULT_CLIENT_KEY }}
-          bot-user-id: ${{ vars.SETUP_GIT_AUTH_TEST_APP_BOT_USER_ID }}
-          permission-contents: read
-
-      - name: Verify App mode
-        if: steps.config.outputs.configured == 'true'
-        env:
-          MODE: ${{ steps.auth.outputs.mode }}
-          TOKEN: ${{ steps.auth.outputs.token }}
-          AUTHOR_NAME: ${{ steps.auth.outputs.git-author-name }}
-          AUTHOR_EMAIL: ${{ steps.auth.outputs.git-author-email }}
-        run: .github/tests/github-setup-git-auth/verify.sh app
-
   app-secret:
     runs-on: ${{ matrix.os }}
     strategy:
