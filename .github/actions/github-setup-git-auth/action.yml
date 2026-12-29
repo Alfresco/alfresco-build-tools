@@ -1,0 +1,380 @@
+name: GitHub setup git auth
+description: >-
+  Configure git authentication and identity for the rest of the job, with a
+  GitHub App installation token (private key from Vault or from a secret) or,
+  as a fallback, a legacy PAT and GPG signing key.
+
+inputs:
+  app-id:
+    description: >-
+      GitHub App client ID (an App ID also works). When empty, the action runs
+      in legacy mode with fallback-token.
+    required: false
+    default: ''
+  vault-secret-path:
+    description: >-
+      Vault KV path holding the App private key, for example
+      secrets/data/ci/github-apps/automate-ci-bot. When set together with
+      vault-url, the key is read from Vault over GitHub OIDC (the job needs
+      id-token: write).
+    required: false
+    default: ''
+  vault-secret-key:
+    description: Key inside the Vault secret that holds the PEM private key.
+    required: false
+    default: private-key
+  vault-url:
+    description: Vault URL.
+    required: false
+    default: ''
+  vault-team:
+    description: Vault team namespace (experience-vault-action team input).
+    required: false
+    default: ''
+  vault-environment:
+    description: >-
+      Vault environment namespace (experience-vault-action environment input).
+    required: false
+    default: ''
+  vault-role:
+    description: >-
+      Vault role. Defaults to the experience-vault-action default role.
+    required: false
+    default: ''
+  vault-client-certificate:
+    description: Base64 encoded client certificate for Vault mTLS.
+    required: false
+    default: ''
+  vault-client-key:
+    description: Base64 encoded client key for Vault mTLS.
+    required: false
+    default: ''
+  app-private-key:
+    description: >-
+      GitHub App private key (PEM), typically an org or repo secret. Used when
+      Vault is not configured, or as a fallback when reading Vault fails.
+    required: false
+    default: ''
+  owner:
+    description: >-
+      Owner (organization) of the repositories the token is minted for.
+      Defaults to the current repository owner.
+    required: false
+    default: ''
+  repositories:
+    description: >-
+      Comma-separated repository names (without owner) the token is scoped
+      to. Defaults to the current repository when owner is the current owner;
+      required for another owner. Use '*' for every repository of the App
+      installation.
+    required: false
+    default: ''
+  bot-user-id:
+    description: >-
+      Numeric user ID of the App bot user, usually vars.<APP>_APP_BOT_USER_ID.
+      When empty, it is looked up with the GitHub API.
+    required: false
+    default: ''
+  permission-actions:
+    description: App token permission for actions (read or write).
+    required: false
+    default: ''
+  permission-checks:
+    description: App token permission for checks (read or write).
+    required: false
+    default: ''
+  permission-contents:
+    description: App token permission for contents (read or write).
+    required: false
+    default: write
+  permission-issues:
+    description: App token permission for issues (read or write).
+    required: false
+    default: ''
+  permission-packages:
+    description: App token permission for packages (read or write).
+    required: false
+    default: ''
+  permission-pull-requests:
+    description: App token permission for pull requests (read or write).
+    required: false
+    default: ''
+  permission-statuses:
+    description: App token permission for commit statuses (read or write).
+    required: false
+    default: ''
+  permission-workflows:
+    description: App token permission for workflow files (write).
+    required: false
+    default: ''
+  fallback-token:
+    description: Legacy PAT, used when app-id is empty.
+    required: false
+    default: ''
+  fallback-gpg-key:
+    description: >-
+      Legacy ASCII-armored GPG private key (no passphrase) to sign commits,
+      used when app-id is empty.
+    required: false
+    default: ''
+  fallback-gpg-fingerprint:
+    description: >-
+      40-char fingerprint of fallback-gpg-key; required when it is set.
+    required: false
+    default: ''
+  fallback-git-username:
+    description: >-
+      Legacy git username. Defaults to the login of the fallback-token user.
+    required: false
+    default: ''
+  fallback-git-author-name:
+    description: Legacy git author name. Defaults to the git username.
+    required: false
+    default: ''
+  fallback-git-author-email:
+    description: >-
+      Legacy git author email. Defaults to the noreply address of the
+      fallback-token user.
+    required: false
+    default: ''
+
+outputs:
+  mode:
+    description: Authentication mode in use, app or legacy.
+    value: ${{ steps.resolve.outputs.mode }}
+  token:
+    description: >-
+      The token in use (masked). Only for actions that need a token input;
+      never pass it to another job.
+    value: ${{ steps.configure.outputs.token }}
+  git-username:
+    description: Git username (<slug>[bot] in App mode).
+    value: ${{ steps.configure.outputs.git-username }}
+  git-author-name:
+    description: Git author name (<slug>[bot] in App mode).
+    value: ${{ steps.configure.outputs.git-author-name }}
+  git-author-email:
+    description: >-
+      Git author email (<bot-user-id>+<slug>[bot]@users.noreply.github.com in
+      App mode).
+    value: ${{ steps.configure.outputs.git-author-email }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve authentication mode
+      id: resolve
+      shell: bash
+      env:
+        APP_ID: ${{ inputs.app-id }}
+        VAULT_SECRET_PATH: ${{ inputs.vault-secret-path }}
+        VAULT_URL: ${{ inputs.vault-url }}
+        HAS_APP_PRIVATE_KEY: ${{ inputs.app-private-key != '' }}
+        HAS_FALLBACK_TOKEN: ${{ inputs.fallback-token != '' }}
+        OWNER: ${{ inputs.owner }}
+        REPOSITORIES: ${{ inputs.repositories }}
+        SECRET_SOURCE: ${{ github.secret_source }}
+      run: |
+        set -euo pipefail
+
+        fail() {
+          local hint=""
+          if [[ "$SECRET_SOURCE" == "Dependabot" || "$SECRET_SOURCE" == "None" ]]; then
+            hint=" (secrets source is '$SECRET_SOURCE': guard the step with github.secret_source == 'Actions')"
+          fi
+          echo "::error::$1$hint"
+          exit 1
+        }
+
+        if [[ -n "$APP_ID" ]]; then
+          mode=app
+          use_vault=false
+          if [[ -n "$VAULT_SECRET_PATH" && -n "$VAULT_URL" ]]; then
+            use_vault=true
+          elif [[ -n "$VAULT_SECRET_PATH" || -n "$VAULT_URL" ]]; then
+            echo "::warning::vault-secret-path and vault-url must both be set to read the App private key from Vault: skipping Vault"
+          fi
+          if [[ "$use_vault" == "false" && "$HAS_APP_PRIVATE_KEY" != "true" ]]; then
+            fail "No App private key configured: app-id is set, so set vault-secret-path and vault-url, or provide the app-private-key secret."
+          fi
+
+          owner="${OWNER:-$GITHUB_REPOSITORY_OWNER}"
+          repositories="$REPOSITORIES"
+          if [[ -z "$repositories" ]]; then
+            owner_lc=$(tr '[:upper:]' '[:lower:]' <<< "$owner")
+            current_owner_lc=$(tr '[:upper:]' '[:lower:]' <<< "$GITHUB_REPOSITORY_OWNER")
+            if [[ "$owner_lc" == "$current_owner_lc" ]]; then
+              repositories="${GITHUB_REPOSITORY#*/}"
+            else
+              fail "repositories must be set when owner ($owner) is not the current repository owner: list the target repositories, or use '*' for every repository of the App installation."
+            fi
+          elif [[ "$repositories" == "*" ]]; then
+            repositories=""
+          fi
+        elif [[ "$HAS_FALLBACK_TOKEN" == "true" ]]; then
+          mode=legacy
+          use_vault=false
+          owner=""
+          repositories=""
+        else
+          fail "No authentication configured: set the app-id input (with vault-secret-path or the app-private-key secret) or provide the fallback-token secret."
+        fi
+
+        echo "Authentication mode: $mode (Vault: $use_vault)"
+        {
+          echo "mode=$mode"
+          echo "use-vault=$use_vault"
+          echo "owner=$owner"
+          echo "repositories=$repositories"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Read GitHub App private key from Vault
+      id: vault
+      if: steps.resolve.outputs.use-vault == 'true'
+      continue-on-error: true
+      uses: HylandExperience/experience-vault-action@91b44ffab2d3f3c3fa6a0d205814d3747c522077 # v2.0.0
+      with:
+        url: ${{ inputs.vault-url }}
+        team: ${{ inputs.vault-team }}
+        environment: ${{ inputs.vault-environment }}
+        role: ${{ inputs.vault-role }}
+        clientCertificate: ${{ inputs.vault-client-certificate }}
+        clientKey: ${{ inputs.vault-client-key }}
+        # Keep the key out of the job environment: only read the step output.
+        exportEnv: 'false'
+        secrets: ${{ inputs.vault-secret-path }} ${{ inputs.vault-secret-key }} | APP_PRIVATE_KEY
+
+    - name: Check GitHub App private key
+      if: steps.resolve.outputs.mode == 'app'
+      shell: bash
+      env:
+        USE_VAULT: ${{ steps.resolve.outputs.use-vault }}
+        VAULT_OUTCOME: ${{ steps.vault.outcome }}
+        HAS_VAULT_KEY: ${{ steps.vault.outputs.APP_PRIVATE_KEY != '' }}
+        HAS_APP_PRIVATE_KEY: ${{ inputs.app-private-key != '' }}
+      run: |
+        set -euo pipefail
+        if [[ "$USE_VAULT" == "true" && "$HAS_VAULT_KEY" != "true" ]]; then
+          if [[ "$HAS_APP_PRIVATE_KEY" == "true" ]]; then
+            echo "::warning::Could not read the App private key from Vault (outcome: $VAULT_OUTCOME): falling back to the app-private-key secret"
+          else
+            echo "::error::Could not read the App private key from Vault (outcome: $VAULT_OUTCOME) and no app-private-key secret is set."
+            exit 1
+          fi
+        fi
+
+    - name: Create GitHub App token
+      id: app-token
+      if: steps.resolve.outputs.mode == 'app'
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ inputs.app-id }}
+        private-key: ${{ steps.vault.outputs.APP_PRIVATE_KEY || inputs.app-private-key }}
+        owner: ${{ steps.resolve.outputs.owner }}
+        repositories: ${{ steps.resolve.outputs.repositories }}
+        permission-actions: ${{ inputs.permission-actions }}
+        permission-checks: ${{ inputs.permission-checks }}
+        permission-contents: ${{ inputs.permission-contents }}
+        permission-issues: ${{ inputs.permission-issues }}
+        permission-packages: ${{ inputs.permission-packages }}
+        permission-pull-requests: ${{ inputs.permission-pull-requests }}
+        permission-statuses: ${{ inputs.permission-statuses }}
+        permission-workflows: ${{ inputs.permission-workflows }}
+
+    - name: Configure git authentication and identity
+      id: configure
+      shell: bash
+      env:
+        MODE: ${{ steps.resolve.outputs.mode }}
+        APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        BOT_USER_ID: ${{ inputs.bot-user-id }}
+        FALLBACK_TOKEN: ${{ inputs.fallback-token }}
+        FALLBACK_GPG_KEY: ${{ inputs.fallback-gpg-key }}
+        FALLBACK_GPG_FINGERPRINT: ${{ inputs.fallback-gpg-fingerprint }}
+        FALLBACK_GIT_USERNAME: ${{ inputs.fallback-git-username }}
+        FALLBACK_GIT_AUTHOR_NAME: ${{ inputs.fallback-git-author-name }}
+        FALLBACK_GIT_AUTHOR_EMAIL: ${{ inputs.fallback-git-author-email }}
+      run: |
+        set -euo pipefail
+
+        if [[ "$MODE" == "app" ]]; then
+          token="$APP_TOKEN"
+          if [[ -z "$token" || -z "$APP_SLUG" ]]; then
+            echo "::error::The GitHub App token was not created"
+            exit 1
+          fi
+          echo "::add-mask::$token"
+
+          bot_name="${APP_SLUG}[bot]"
+          bot_id="$BOT_USER_ID"
+          if [[ -z "$bot_id" ]]; then
+            echo "::notice::bot-user-id is not set: looking it up (set vars.<APP>_APP_BOT_USER_ID to skip this API call)"
+            bot_id=$(GH_TOKEN="$token" gh api "/users/${bot_name}" --jq .id)
+          fi
+          if [[ ! "$bot_id" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid bot user ID '$bot_id' for $bot_name"
+            exit 1
+          fi
+
+          git_username="$bot_name"
+          helper_username="x-access-token"
+          author_name="$bot_name"
+          author_email="${bot_id}+${bot_name}@users.noreply.github.com"
+        else
+          token="$FALLBACK_TOKEN"
+          echo "::add-mask::$token"
+
+          git_username="$FALLBACK_GIT_USERNAME"
+          author_email="$FALLBACK_GIT_AUTHOR_EMAIL"
+          if [[ -z "$git_username" || -z "$author_email" ]]; then
+            user_json=$(GH_TOKEN="$token" gh api /user --jq '{login: .login, id: .id}')
+            login=$(jq -r .login <<< "$user_json")
+            user_id=$(jq -r .id <<< "$user_json")
+            git_username="${git_username:-$login}"
+            author_email="${author_email:-${user_id}+${login}@users.noreply.github.com}"
+          fi
+          helper_username="$git_username"
+          author_name="${FALLBACK_GIT_AUTHOR_NAME:-$git_username}"
+
+          if [[ -n "$FALLBACK_GPG_KEY" ]]; then
+            if [[ ! "$FALLBACK_GPG_FINGERPRINT" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+              echo "::error::fallback-gpg-fingerprint must be the 40-char fingerprint of fallback-gpg-key"
+              exit 1
+            fi
+            gnupg_home=$(mktemp -d "${RUNNER_TEMP:-/tmp}/github-setup-git-auth-gnupg.XXXXXX")
+            chmod 700 "$gnupg_home"
+            if ! printf '%s' "$FALLBACK_GPG_KEY" | gpg --homedir "$gnupg_home" --batch --yes --import; then
+              echo "::error::Failed to import the fallback GPG key"
+              exit 1
+            fi
+            echo "GNUPGHOME=$gnupg_home" >> "$GITHUB_ENV"
+            git config --global user.signingkey "$FALLBACK_GPG_FINGERPRINT"
+            git config --global commit.gpgsign true
+            echo "Imported the fallback GPG key: commits will be signed"
+          else
+            echo "::warning::fallback-gpg-key is not set: commits will not be signed"
+          fi
+        fi
+
+        git config --global user.name "$author_name"
+        git config --global user.email "$author_email"
+
+        # The helper reads the token from the job environment, so it is never
+        # written to a git config file.
+        git config --global --replace-all credential.https://github.com.helper ''
+        # shellcheck disable=SC2016
+        git config --global --add credential.https://github.com.helper \
+          '!f() { test "$1" = get || exit 0; echo "username=${SETUP_GIT_AUTH_USERNAME}"; echo "password=${SETUP_GIT_AUTH_TOKEN}"; }; f'
+        {
+          echo "SETUP_GIT_AUTH_USERNAME=$helper_username"
+          echo "SETUP_GIT_AUTH_TOKEN=$token"
+        } >> "$GITHUB_ENV"
+
+        echo "Configured git as '$author_name <$author_email>' ($MODE mode)"
+        {
+          echo "token=$token"
+          echo "git-username=$git_username"
+          echo "git-author-name=$author_name"
+          echo "git-author-email=$author_email"
+        } >> "$GITHUB_OUTPUT"

@@ -78,6 +78,7 @@ Here follows the list of GitHub Actions topics available in the current document
   - [github-pr-check-metadata](#github-pr-check-metadata)
   - [github-pr-label-from-branch](#github-pr-label-from-branch)
   - [github-require-secrets](#github-require-secrets)
+  - [github-setup-git-auth](#github-setup-git-auth)
   - [github-trigger-approved-pr](#github-trigger-approved-pr)
   - [github-trigger-labeled-pr](#github-trigger-labeled-pr)
   - [github-upsert-comment](#github-upsert-comment)
@@ -1612,6 +1613,128 @@ jobs:
         with:
           dependabot-error-message: "This PR requires additional validation, please set the milestone to 'Validating' or ask a reviewer to approve it."
 ```
+
+### github-setup-git-auth
+
+Configures git authentication and identity for the rest of the job, following
+the "Automate CI Secret Hygiene" RFC: a short-lived GitHub App installation
+token replaces the long-lived PAT and shared GPG key.
+
+The action picks one of three modes:
+
+1. **App + Vault**: `app-id`, `vault-secret-path` and `vault-url` are set. The
+   App private key is read from Vault over GitHub OIDC with
+   `HylandExperience/experience-vault-action` (the job needs
+   `id-token: write`), then a token is minted with
+   `actions/create-github-app-token`. If reading Vault fails and
+   `app-private-key` is set, the action warns and falls back to mode 2.
+2. **App + secret**: `app-id` and `app-private-key` are set. The token is
+   minted from the private key secret.
+3. **Legacy**: `app-id` is empty. The `fallback-token` PAT is used, and the
+   `fallback-gpg-key` is imported to sign commits.
+
+The action fails with a clear message when neither App nor fallback
+credentials are set, for example in Dependabot or fork runs: guard the step
+with `if: github.secret_source == 'Actions'` when needed.
+
+In every mode the action sets `user.name`, `user.email` and a credential
+helper for `https://github.com` in the global git config. The helper reads the
+token from the job environment, so the token is never written to a git config
+file. In App mode, commits are authored by `<slug>[bot]` with the
+`<bot-user-id>+<slug>[bot]@users.noreply.github.com` email, and no GPG key is
+imported. Check out with `persist-credentials: false`, otherwise the
+credentials that `actions/checkout` persists take precedence over the helper.
+
+Mint a fresh token in each job that needs one: never pass the `token` output
+to another job. Use it only for actions that need a token input, such as
+`jx-updatebot-pr`. The token is revoked at the end of the job.
+
+Same organization, key from Vault, falling back to an org secret:
+
+```yaml
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: git-auth
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-setup-git-auth@v19.28.0
+        with:
+          app-id: ${{ vars.AUTOMATE_CI_BOT_APP_ID }}
+          bot-user-id: ${{ vars.AUTOMATE_CI_BOT_APP_BOT_USER_ID }}
+          vault-secret-path: secrets/data/ci/github-apps/automate-ci-bot
+          vault-url: ${{ secrets.VAULT_URL }}
+          vault-team: my-team
+          vault-environment: prod
+          vault-client-certificate: ${{ secrets.VAULT_CLIENT_CERTIFICATE }}
+          vault-client-key: ${{ secrets.VAULT_CLIENT_KEY }}
+          # optional, used if Vault can't be read
+          app-private-key: ${{ secrets.AUTOMATE_CI_BOT_APP_PRIVATE_KEY }}
+          # optional, default: write
+          permission-contents: write
+          # optional, also permission-actions, -checks, -issues, -packages,
+          # -statuses and -workflows; empty means not requested
+          permission-pull-requests: write
+      - run: |
+          git commit -am "Update versions"
+          git push
+```
+
+Another organization, with a legacy fallback while the App is being rolled
+out:
+
+```yaml
+      - id: git-auth
+        uses: Alfresco/alfresco-build-tools/.github/actions/github-setup-git-auth@v19.28.0
+        with:
+          app-id: ${{ vars.ACTIVITI_CI_BOT_APP_ID }}
+          app-private-key: ${{ secrets.ACTIVITI_CI_BOT_APP_PRIVATE_KEY }}
+          bot-user-id: ${{ vars.ACTIVITI_CI_BOT_APP_BOT_USER_ID }}
+          # optional, default: the current repository owner
+          owner: Activiti
+          # required when owner isn't the current owner; '*' for every
+          # repository of the App installation
+          repositories: activiti-cloud,activiti-cloud-application
+          permission-pull-requests: write
+          # used only when app-id is empty
+          fallback-token: ${{ secrets.BOT_GITHUB_TOKEN }}
+          fallback-gpg-key: ${{ secrets.BOT_GPG_PRIVATE_KEY }}
+          fallback-gpg-fingerprint: ${{ vars.BOT_GPG_FINGERPRINT }}
+          # optional, default: the login of the fallback-token user
+          fallback-git-username: ${{ vars.BOT_GITHUB_USERNAME }}
+          # optional, default: the git username
+          fallback-git-author-name: ''
+          # optional, default: the noreply address of the fallback-token user
+          fallback-git-author-email: ''
+      - uses: Alfresco/alfresco-build-tools/.github/actions/jx-updatebot-pr@v19.28.0
+        with:
+          git-username: ${{ steps.git-auth.outputs.git-username }}
+          git-token: ${{ steps.git-auth.outputs.token }}
+          git-author-name: ${{ steps.git-auth.outputs.git-author-name }}
+          git-author-email: ${{ steps.git-auth.outputs.git-author-email }}
+```
+
+Outputs:
+
+- `mode`: `app` or `legacy`
+- `token`: the token in use, masked
+- `git-username`: `<slug>[bot]` in App mode, the PAT user in legacy mode
+- `git-author-name` and `git-author-email`: the git identity configured
+
+Name the settings `<APP>_APP_ID` (the client ID), `<APP>_APP_PRIVATE_KEY` and
+`<APP>_APP_BOT_USER_ID`. Store the bot user ID as an org variable to avoid an
+API call per run. Find it with the App slug:
+
+```bash
+gh api "/users/<slug>[bot]" --jq .id
+```
+
+When `bot-user-id` is empty, the action makes this call itself.
 
 ### github-trigger-approved-pr
 
