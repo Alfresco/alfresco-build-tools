@@ -6,6 +6,7 @@ set -e
 excluded_actions=(
   dbp-charts
   get-branch-name
+  update-angular
 )
 
 actions_dir=".github/actions"

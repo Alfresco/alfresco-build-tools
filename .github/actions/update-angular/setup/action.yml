@@ -1,0 +1,29 @@
+name: "Setup"
+description: "Set up pnpm and Node.js for the checkout, and install and audit its dependencies"
+inputs:
+  node-version-file:
+    description: "File with the Node.js version, relative to the checkout"
+    required: false
+    default: ".nvmrc"
+  install-dependencies:
+    description: "Install and audit the dependencies of the checkout. Set to false to set up only pnpm and Node.js."
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: ${{ inputs.node-version-file }}
+        cache: pnpm
+    - name: Install dependencies
+      if: ${{ inputs.install-dependencies == 'true' }}
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: Security audit
+      if: ${{ inputs.install-dependencies == 'true' }}
+      shell: bash
+      run: pnpm audit --audit-level=critical

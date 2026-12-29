@@ -1,0 +1,85 @@
+name: "Update Angular and Nx: feedback"
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  feedback:
+    name: "💬 Handle comment"
+    if: >-
+      ${{
+        github.event_name == 'issue_comment'
+        && github.event.issue.pull_request != null
+        && github.event.comment.user.type != 'Bot'
+        && startsWith(github.event.comment.body, '/update-angular')
+        && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+      pull-requests: write
+    concurrency:
+      group: update-angular-feedback-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.issue.number }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      COMMENTER: ${{ github.event.comment.user.login }}
+    steps:
+      - name: Acknowledge the comment
+        run: gh api -X POST "repos/$REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null
+      - name: Load the pull request and the role of the commenter
+        id: load
+        run: |
+          PR=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")
+          {
+            echo "state=$(jq -r '.state' <<< "$PR")"
+            echo "head-ref=$(jq -r '.head.ref' <<< "$PR")"
+            echo "head-sha=$(jq -r '.head.sha' <<< "$PR")"
+            echo "head-repository=$(jq -r '.head.repo.full_name // ""' <<< "$PR")"
+            echo "role=$(gh api "repos/$REPOSITORY/collaborators/$COMMENTER/permission" --jq '.permission' 2>/dev/null || echo none)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Handle the command
+        id: handle
+        uses: $/.github/actions/update-angular/handle-feedback-comment
+        with:
+          comment-body: ${{ github.event.comment.body }}
+          comment-id: ${{ github.event.comment.id }}
+          commenter: ${{ github.event.comment.user.login }}
+          commenter-role: ${{ steps.load.outputs.role }}
+          pr-state: ${{ steps.load.outputs.state }}
+          pr-head-ref: ${{ steps.load.outputs.head-ref }}
+          pr-head-sha: ${{ steps.load.outputs.head-sha }}
+          pr-head-repository: ${{ steps.load.outputs.head-repository }}
+          reply-file: ${{ runner.temp }}/feedback-reply.md
+      - name: Post the reply
+        if: ${{ steps.handle.outputs.verdict != 'ignored' }}
+        run: gh api -X POST "repos/$REPOSITORY/issues/$PR_NUMBER/comments" -F body=@"$RUNNER_TEMP/feedback-reply.md" > /dev/null
+      - name: Dispatch the implementation of the approved fixes
+        if: ${{ steps.handle.outputs.verdict == 'accepted' }}
+        env:
+          BRANCH: ${{ steps.load.outputs.head-ref }}
+          HEAD_SHA: ${{ steps.load.outputs.head-sha }}
+          BATCH: ${{ steps.handle.outputs.batch }}
+          TARGETS: ${{ steps.handle.outputs.targets }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: |
+          gh workflow run update-angular-implement.lock.yml --ref "$REF" \
+            -f pull-request="$PR_NUMBER" -f branch="$BRANCH" -f head-sha="$HEAD_SHA" -f batch="$BATCH" -f targets="$TARGETS" -f approver="$COMMENTER" -f approval-comment-id="$COMMENT_ID"
+      - name: React to the comment with the verdict
+        if: ${{ steps.handle.outputs.verdict != 'ignored' }}
+        env:
+          VERDICT: ${{ steps.handle.outputs.verdict }}
+        run: |
+          REACTION=confused
+          if [ "$VERDICT" != "rejected" ]; then
+            REACTION='+1'
+          fi
+          gh api -X POST "repos/$REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content="$REACTION" > /dev/null
