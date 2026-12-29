@@ -2255,8 +2255,60 @@ commit if there is an existing PR with matching `develop` label.
           gpg-private-key-fingerprint: ${{ secrets.GIT_COMMIT_SIGNING_FINGERPRINT }}
 ```
 
-When `gpg-private-key` is set, the action imports the key and signs all commits (the key must be unencrypted / have no
-passphrase). Omit the GPG inputs to keep the previous unsigned behavior.
+When `gpg-private-key` is set, the action imports the key and signs all commits
+(the key must be unencrypted / have no passphrase). Omit the GPG inputs to keep
+the previous unsigned behavior.
+
+#### GitHub App mode: Verified commits without a GPG key
+
+With a GitHub App installation token, `commit-mode: api` makes the commits
+Verified without any GPG key. `jx-updatebot` still clones, edits and commits
+locally, but each push goes through a git remote helper that recreates the
+commits with the GitHub Git Data API (blobs, tree, commit, then the branch
+ref). GitHub signs a commit created this way when the request authenticates as
+the App and sets no author or committer, so the commits pass targets that
+require signed commits. Pull requests, labels and `reusePullRequest` work as
+before.
+
+```yaml
+      - name: Get an App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+      - name: Promote version
+        uses: Alfresco/alfresco-build-tools/.github/actions/jx-updatebot-pr@v19.28.0
+        with:
+          version: ${{ steps.tag.outputs.version }}
+          labels: develop
+          base-branch-name: ${{ github.ref_name }}
+          git-username: x-access-token
+          git-token: ${{ steps.app-token.outputs.token }}
+          git-author-name: my-app[bot]
+          # <bot user id>+<app slug>[bot]@users.noreply.github.com
+          git-author-email: 123456+my-app[bot]@users.noreply.github.com
+          # optional, default: auto; also accepts app / legacy
+          commit-mode: api
+```
+
+- `commit-mode: auto` (the default) picks `api` when `git-token` is set,
+  `git-author-name` ends with `[bot]` and no `gpg-private-key` is given, and
+  `git` otherwise, so existing PAT and GPG callers keep their behavior. `app`
+  and `legacy` are aliases of `api` and `git`, so the `mode` output of an auth
+  step can be passed straight through. The resolved mode is the `commit-mode`
+  output.
+- GitHub sets the author and committer of the API commits to the App's bot
+  user; `git-author-name` and `git-author-email` only apply to the local commit.
+- If GitHub reports a created commit as not verified (for example with a PAT
+  instead of an App token), the push fails before any branch is created or
+  moved.
+- The App needs `contents: write` and `pull-requests: write` on every target
+  repository. The runner needs `python3`.
+- Only branch pushes with linear history are supported: a change that creates a
+  merge commit, or a tag push, fails. Clones and fetches still use git over
+  HTTPS.
 
 ### kubectl-keep-nslogs
 
