@@ -206,7 +206,7 @@ jobs:
       - uses: ./.github/actions/setup-jx-release-version
       - uses: ./.github/actions/setup-kubepug
       - uses: ./.github/actions/rancher
-        if: ${{ ! github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' && matrix.os == 'ubuntu-latest' }}
+        if: ${{ vars.RANCHER_TESTS_ENABLED == 'true' && ! github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' && matrix.os == 'ubuntu-latest' }}
         with:
           rancher-url: ${{ vars.RANCHER_OPSEXP_URL }}
           rancher-access-key: ${{ secrets.RANCHER_OPSEXP_ACCESS_KEY }}
@@ -214,7 +214,7 @@ jobs:
           cluster-name: "fake_cluster"
           action: "detach"
       - uses: ./.github/actions/setup-rancher-cli
-        if: ${{ ! github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' && matrix.os == 'ubuntu-latest' }}
+        if: ${{ vars.RANCHER_TESTS_ENABLED == 'true' && ! github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]' && matrix.os == 'ubuntu-latest' }}
         with:
           url: ${{ vars.RANCHER_OPSEXP_URL }}
           access-key: ${{ secrets.RANCHER_OPSEXP_ACCESS_KEY }}
