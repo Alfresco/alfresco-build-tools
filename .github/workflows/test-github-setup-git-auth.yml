@@ -1,0 +1,155 @@
+name: Test github-setup-git-auth
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - .github/actions/github-setup-git-auth/**
+      - .github/tests/github-setup-git-auth/**
+      - .github/workflows/test-github-setup-git-auth.yml
+  pull_request:
+    branches: [ master ]
+    paths:
+      - .github/actions/github-setup-git-auth/**
+      - .github/tests/github-setup-git-auth/**
+      - .github/workflows/test-github-setup-git-auth.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs without any credentials: checks the validation errors.
+  validation:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: No credentials at all
+        id: no-credentials
+        continue-on-error: true
+        uses: ./.github/actions/github-setup-git-auth
+
+      - name: App ID without a private key
+        id: no-key
+        continue-on-error: true
+        uses: ./.github/actions/github-setup-git-auth
+        with:
+          app-id: Iv1.0000000000000000
+
+      - name: Another owner without repositories
+        id: cross-org-no-repos
+        continue-on-error: true
+        uses: ./.github/actions/github-setup-git-auth
+        with:
+          app-id: Iv1.0000000000000000
+          app-private-key: not-a-real-key
+          owner: some-other-org
+
+      - name: Check that every case failed
+        env:
+          NO_CREDENTIALS: ${{ steps.no-credentials.outcome }}
+          NO_KEY: ${{ steps.no-key.outcome }}
+          CROSS_ORG_NO_REPOS: ${{ steps.cross-org-no-repos.outcome }}
+        run: |
+          status=0
+          for case in NO_CREDENTIALS NO_KEY CROSS_ORG_NO_REPOS; do
+            if [[ "${!case}" != "failure" ]]; then
+              echo "::error::$case: expected failure, got ${!case}"
+              status=1
+            fi
+          done
+          exit $status
+
+  app-secret:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check test configuration
+        id: config
+        env:
+          CONFIGURED: >-
+            ${{ github.secret_source == 'Actions' &&
+            vars.GH_APP_ENGINEERING_CONTRIB_CLIENT_ID != '' &&
+            secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY != '' }}
+        run: |
+          echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
+          if [[ "$CONFIGURED" != "true" ]]; then
+            echo "::notice::App secret test configuration is not available: skipping the App + secret mode test"
+          fi
+
+      - name: Setup git auth (App + secret)
+        id: auth
+        if: steps.config.outputs.configured == 'true'
+        uses: ./.github/actions/github-setup-git-auth
+        with:
+          app-id: ${{ vars.GH_APP_ENGINEERING_CONTRIB_CLIENT_ID }}
+          app-private-key: ${{ secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY }}
+          # Left empty on purpose to exercise the API lookup.
+          bot-user-id: ''
+          permission-contents: read
+
+      - name: Verify App mode
+        if: steps.config.outputs.configured == 'true'
+        env:
+          MODE: ${{ steps.auth.outputs.mode }}
+          TOKEN: ${{ steps.auth.outputs.token }}
+          AUTHOR_NAME: ${{ steps.auth.outputs.git-author-name }}
+          AUTHOR_EMAIL: ${{ steps.auth.outputs.git-author-email }}
+        run: .github/tests/github-setup-git-auth/verify.sh app
+
+  legacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check test configuration
+        id: config
+        env:
+          CONFIGURED: >-
+            ${{ github.secret_source == 'Actions' &&
+            secrets.SETUP_GIT_AUTH_TEST_FALLBACK_TOKEN != '' &&
+            secrets.SETUP_GIT_AUTH_TEST_FALLBACK_GPG_KEY != '' &&
+            vars.SETUP_GIT_AUTH_TEST_FALLBACK_GPG_FINGERPRINT != '' }}
+        run: |
+          echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
+          if [[ "$CONFIGURED" != "true" ]]; then
+            echo "::notice::Legacy test configuration is not available: skipping the legacy mode test"
+          fi
+
+      - name: Setup git auth (legacy)
+        id: auth
+        if: steps.config.outputs.configured == 'true'
+        uses: ./.github/actions/github-setup-git-auth
+        with:
+          fallback-token: ${{ secrets.SETUP_GIT_AUTH_TEST_FALLBACK_TOKEN }}
+          fallback-gpg-key: ${{ secrets.SETUP_GIT_AUTH_TEST_FALLBACK_GPG_KEY }}
+          fallback-gpg-fingerprint: ${{ vars.SETUP_GIT_AUTH_TEST_FALLBACK_GPG_FINGERPRINT }}
+
+      - name: Verify legacy mode
+        if: steps.config.outputs.configured == 'true'
+        env:
+          MODE: ${{ steps.auth.outputs.mode }}
+          TOKEN: ${{ steps.auth.outputs.token }}
+          AUTHOR_NAME: ${{ steps.auth.outputs.git-author-name }}
+          AUTHOR_EMAIL: ${{ steps.auth.outputs.git-author-email }}
+        run: .github/tests/github-setup-git-auth/verify.sh legacy
