@@ -16,36 +16,68 @@ on:
         required: false
         type: boolean
         default: true
+      github-app-client-id:
+        description: >-
+          GitHub App client ID. When set, the workflow authenticates via a
+          GitHub App installation token (with the GH_APP_PRIVATE_KEY secret)
+          instead of BOT_GITHUB_TOKEN.
+        required: false
+        type: string
     secrets:
       BOT_GITHUB_TOKEN:
         description: >
           Token used to enable auto-merge, comment on the PR, and change PR milestone/label.
           This token CANNOT be the default `GITHUB_TOKEN` if auto-merge is set, otherwise the merge of the PR will not trigger a build.
           Or similarly, if labeled and milestoned events are expected to trigger a new build.
-        required: true
+          Required unless github-app-client-id is set.
+        required: false
+      GH_APP_PRIVATE_KEY:
+        description: "GitHub App private key (used when github-app-client-id is set)"
+        required: false
 
 env:
   DEPENDABOT_CREATOR: 'dependabot[bot]'
 
 jobs:
   check:
-    if: github.secret_source != 'None'
+    # Dependabot-triggered runs can't read Actions secrets: skip them instead of failing
+    if: github.secret_source == 'Actions'
     runs-on: ubuntu-latest
     steps:
+      - name: Create GitHub App token
+        id: app-token
+        if: inputs.github-app-client-id != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.github-app-client-id }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Validate authentication is configured
+        env:
+          EFFECTIVE_TOKEN: ${{ steps.app-token.outputs.token || secrets.BOT_GITHUB_TOKEN }}
+        run: |
+          if [ -z "$EFFECTIVE_TOKEN" ]; then
+            echo "::error::No authentication configured: set the github-app-client-id input (with the GH_APP_PRIVATE_KEY secret) or provide the BOT_GITHUB_TOKEN secret."
+            exit 1
+          fi
+
       - name: Trigger validation on approval
         if: github.event_name == 'pull_request_review'
         uses: $/.github/actions/github-trigger-approved-pr
         with:
           creator: ${{ env.DEPENDABOT_CREATOR }}
-          github-token: ${{ secrets.BOT_GITHUB_TOKEN }}
+          github-token: ${{ steps.app-token.outputs.token || secrets.BOT_GITHUB_TOKEN }}
           milestone-on-approval: ${{ inputs.milestone-name }}
           auto-merge-on-approval: ${{ inputs.auto-merge }}
 
-      - name: Trigger validation on labeling when token is not readonly and milestone is set
-        if: github.event_name == 'pull_request' && github.event.action == 'labeled' && github.secret_source == 'Actions' && inputs.milestone-name != ''
+      - name: Trigger validation on labeling when milestone is set
+        if: github.event_name == 'pull_request' && github.event.action == 'labeled' && inputs.milestone-name != ''
         uses: $/.github/actions/github-trigger-labeled-pr
         with:
-          github-token: ${{ secrets.BOT_GITHUB_TOKEN }}
+          github-token: ${{ steps.app-token.outputs.token || secrets.BOT_GITHUB_TOKEN }}
           labels: ${{ inputs.trigger-labels }}
           milestone: ${{ inputs.milestone-name }}
           force-trigger: true
