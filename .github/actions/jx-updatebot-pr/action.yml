@@ -78,6 +78,18 @@ inputs:
     description: 40-char GPG fingerprint of the signing key; required when gpg-private-key is provided
     required: false
     default: ''
+  commit-mode:
+    description: |
+      How commits reach the target repositories.
+      `git` pushes with the git CLI, signed with gpg-private-key when given (legacy).
+      `api` recreates each commit through the GitHub Git Data API, so GitHub signs it
+      as the App (Verified) and no GPG key is needed; git-token must be a GitHub App
+      installation token. `app` and `legacy` are accepted as aliases of `api` and `git`,
+      to pass the `mode` output of github-setup-git-auth straight through.
+      `auto` picks `api` when git-token is set, git-author-name ends with `[bot]` and
+      no gpg-private-key is given, otherwise `git`.
+    required: false
+    default: 'auto'
   jx-updatebot-release:
     description: the version of jx-updatebot release binary.
     required: false
@@ -86,6 +98,10 @@ inputs:
     required: false
     description: project root directory. Defaults to '.'
     default: '.'
+outputs:
+  commit-mode:
+    description: the resolved commit mode, `api` or `git`
+    value: ${{ steps.run.outputs.commit-mode }}
 runs:
   using: composite
   steps:
@@ -96,9 +112,10 @@ runs:
       shell: bash
       working-directory: /tmp
     - name: Run jx-updatebot
+      id: run
       run: |
-        # shellcheck source=../setup-gpg-commit-signing/setup-gpg-commit-signing.sh
-        source "${GITHUB_ACTION_PATH}/../setup-gpg-commit-signing/setup-gpg-commit-signing.sh"
+        # shellcheck source=setup-commit-mode.sh
+        source "${GITHUB_ACTION_PATH}/setup-commit-mode.sh"
 
         jx-updatebot pr \
           --auto-merge=${{ inputs.auto-merge }} \
@@ -116,6 +133,7 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
+        COMMIT_MODE: ${{ inputs.commit-mode }}
         GPG_PRIVATE_KEY: ${{ inputs.gpg-private-key }}
         GPG_PRIVATE_KEY_FINGERPRINT: ${{ inputs.gpg-private-key-fingerprint }}
         GIT_USERNAME: ${{ inputs.git-username }}
