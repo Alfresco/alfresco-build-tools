@@ -13,7 +13,16 @@ inputs:
       The default `GITHUB_TOKEN` can be used in this case.
     required: true
   pr-author-login:
-    description: GitHub login of the user that creates propagation PRs
+    description: >
+      GitHub login of the user that creates propagation PRs.
+      Combined with `pr-author-logins` into a single allow-list.
+    required: false
+  pr-author-logins:
+    description: >
+      GitHub logins allowed to author propagation PRs, comma- or newline-separated
+      (for example `activiti-ci-bot[bot],automate-ci-bot[bot]`).
+      Combined with `pr-author-login` into a single allow-list.
+      Prefer building the list from variables rather than literals.
     required: false
   merge-option:
     description: 'Merge option'
@@ -29,14 +38,9 @@ runs:
         LABEL: ${{ github.event.label.name }}
         PR_LOGIN: ${{ github.event.pull_request.user.login }}
         PR_AUTHOR_LOGIN: ${{ inputs.pr-author-login }}
+        PR_AUTHOR_LOGINS: ${{ inputs.pr-author-logins }}
       shell: bash
-      run: |
-        if [[ "${LABEL:-}" == 'updatebot' && ( "${PR_LOGIN:-}" == "${PR_AUTHOR_LOGIN:-}" || "${PR_LOGIN:-}" == 'alfresco-build' ) ]]
-        then
-            echo "continue=true" >> $GITHUB_OUTPUT
-        else
-            echo "continue=false" >> $GITHUB_OUTPUT
-        fi
+      run: ${{ github.action_path }}/check-propagation-pr.sh
 
     - name: Enable auto-merge for propagation Pull Request
       if: steps.check.outputs.continue == 'true'
