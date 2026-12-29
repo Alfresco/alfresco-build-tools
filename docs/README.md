@@ -4293,9 +4293,20 @@ after a contributor approves the PR.
 
 #### Using the pr-review-check reusable workflow
 
-We provide a reusable workflow that automates PR review checks for Dependabot PRs and manual validation triggers. By
-default, it enables auto-merge on approval and validates PRs when specific labels are applied. Set `auto-merge` to
+We provide a reusable workflow that automates PR review checks for Dependabot
+PRs and manual validation triggers. By default, it enables auto-merge on
+approval and validates PRs when specific labels are applied. Set `auto-merge` to
 `false` to require manual merging after approval.
+
+To authenticate with a GitHub App, set the `github-app-client-id` input and the
+`GH_APP_PRIVATE_KEY` secret. The workflow then mints its own installation token
+for the current repository, with Contents, Pull requests and Issues write
+permissions. Otherwise it falls back to the `BOT_GITHUB_TOKEN` secret, which is
+now optional. Either way, the token must not be the default `GITHUB_TOKEN`, or
+the milestone change and the auto-merge won't trigger a new build.
+
+The job runs only when `github.secret_source` is `Actions`: runs triggered by
+Dependabot can't read Actions secrets, so they are skipped instead of failing.
 
 ```yaml
 name: "PR Review check"
@@ -4318,8 +4329,12 @@ jobs:
       milestone-name: 'Validating'
       # Optional; defaults to true
       auto-merge: false
+      # Optional; when set, a GitHub App token is used instead of BOT_GITHUB_TOKEN
+      github-app-client-id: ${{ vars.GH_APP_CLIENT_ID }}
     secrets:
-      BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+      GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+      # Legacy alternative to the GitHub App inputs above
+      # BOT_GITHUB_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
 ```
 
 Sample main workflow being triggered by milestone event
