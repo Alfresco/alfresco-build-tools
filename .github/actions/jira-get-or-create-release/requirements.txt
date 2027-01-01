@@ -1,1 +1,1 @@
-atlassian-python-api==5.0.7
+atlassian-python-api==5.0.8
